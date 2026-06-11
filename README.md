@@ -1,0 +1,100 @@
+# PDF 변환·번역기 (translatepdf_v2)
+
+영문 PDF(교범·학술논문 등)를 편집 가능한 **hwpx / docx**로 변환하고  
+한국어 번역본까지 자동 생성하는 **Windows 전용 데스크톱 앱**입니다.
+
+---
+
+## 주요 기능
+
+| 기능 | 설명 |
+|---|---|
+| 텍스트 PDF 추출 | 텍스트 레이어가 있는 PDF는 즉시 추출 (OCR 생략) |
+| 스캔 PDF OCR | PaddleOCR PP-StructureV3로 레이아웃·표·그림 인식 |
+| 편집 가능한 표 | 표 구조(행·열·병합)를 보존한 실제 표로 변환 |
+| 로컬 번역 | Helsinki-NLP opus-mt-en-ko 또는 NLLB-200 (인터넷 불필요) |
+| 영한 병기 | 맞쪽 페이지: 왼쪽 영어, 오른쪽 한국어 |
+| 전문 용어집 | 군사·학술 용어를 등록해 일관된 번역 확보 |
+| 출력 형식 | hwpx (한/글) + docx (Word) 동시 생성 |
+
+---
+
+## 시작하기
+
+### 1. 가상환경 생성 및 패키지 설치
+
+```powershell
+# 가상환경 생성 (최초 1회)
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+
+# 핵심 패키지 설치
+pip install PySide6 pypdfium2 pdfplumber python-docx python-hwpx
+pip install paddlepaddle paddleocr[doc-parser]
+pip install transformers torch sentencepiece huggingface-hub
+```
+
+### 2. 실행
+
+```powershell
+python main.py
+```
+
+> 번역 모델(~320MB~1.2GB)은 **첫 실행 시 자동 다운로드**됩니다.
+
+---
+
+## 프로젝트 구조
+
+```
+translatepdf_v2/
+├── main.py              # 진입점
+├── core/                # PDF 처리 + 파이프라인
+├── ocr/                 # PaddleOCR 연동
+├── translate/           # 번역 엔진 + 용어집
+├── export/              # docx/hwpx 생성기
+├── ui/                  # PySide6 GUI (4단계 플로우)
+├── utils/               # 설정·모델 관리
+├── build.spec           # PyInstaller 빌드
+└── installer/setup.iss  # Inno Setup 설치파일
+```
+
+---
+
+## 배포 (설치 파일 빌드)
+
+```powershell
+# PyInstaller 설치
+pip install pyinstaller
+
+# 빌드 (dist/PDF변환번역기/ 생성)
+pyinstaller build.spec
+
+# Inno Setup으로 설치파일(.exe) 생성
+# Inno Setup 6 설치 후:
+iscc installer\setup.iss
+```
+
+---
+
+## 기술 스택
+
+- **GUI**: PySide6 (LGPL)
+- **PDF**: pypdfium2 + pdfplumber
+- **OCR**: PaddleOCR PP-StructureV3 (Apache 2.0)
+- **번역**: Helsinki-NLP opus-mt-en-ko / NLLB-200 (오픈소스)
+- **docx**: python-docx (MIT)
+- **hwpx**: python-hwpx (Apache 2.0)
+
+> **개인정보**: 모든 처리는 로컬에서 수행됩니다. 외부 전송 없음.
+
+---
+
+## 알려진 한계
+
+| # | 항목 | 대응 |
+|---|---|---|
+| R1 | hwpx 이미지 삽입 지원 제한 | 이미지 많은 문서는 docx 권장 |
+| R2 | 무료 번역 전문용어 정확도 | 용어집 기능으로 보완 |
+| R3 | 복잡한 표 100% 복원 불가 | 검수 권장 항목으로 안내 |
+| R4 | OCR/번역 모델 용량·속도 | 첫 실행 후 로컬 캐시, GPU 가속 옵션 |

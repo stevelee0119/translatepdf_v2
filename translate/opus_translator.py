@@ -1,0 +1,112 @@
+"""
+translate/opus_translator.py
+Helsinki-NLP/opus-mt-en-ko 모델을 사용한 로컬 NMT 번역기.
+완전 오프라인(초기 다운로드 후), CPU 동작.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from typing import Optional
+
+from translate.base_translator import BaseTranslator
+
+logger = logging.getLogger(__name__)
+
+MODEL_NAME = "Helsinki-NLP/opus-mt-en-ko"
+MAX_TOKENS = 512
+CHUNK_SENTENCES = 5   # 한 번에 번역할 최대 문장 수
+
+
+class OpusMtTranslator(BaseTranslator):
+    """Helsinki-NLP opus-mt-en-ko 기반 로컬 번역기."""
+
+    def __init__(self, num_beams: int = 4) -> None:
+        self._num_beams = num_beams
+        self._tokenizer = None
+        self._model = None
+        self._pipeline = None
+
+    @property
+    def name(self) -> str:
+        return "Helsinki-NLP opus-mt-en-ko (빠른 모드)"
+
+    @property
+    def model_size_mb(self) -> int:
+        return 320
+
+    def load_model(self) -> None:
+        if self._pipeline is not None:
+            return
+        try:
+            from transformers import pipeline as hf_pipeline  # type: ignore
+        except ImportError as exc:
+            raise ImportError(
+                "transformers 패키지가 필요합니다. 'pip install transformers torch sentencepiece' 실행."
+            ) from exc
+
+        logger.info(f"번역 모델 로딩: {MODEL_NAME}")
+        self._pipeline = hf_pipeline(
+            "translation",
+            model=MODEL_NAME,
+            device=-1,  # CPU; GPU는 device=0
+            max_length=512,
+        )
+        logger.info("번역 모델 로딩 완료.")
+
+    def unload_model(self) -> None:
+        self._pipeline = None
+        import gc; gc.collect()
+
+    def translate(self, text: str) -> str:
+        if not text.strip():
+            return text
+        self.load_model()
+
+        chunks = self._split_into_chunks(text)
+        translated_chunks = []
+        for chunk in chunks:
+            if not chunk.strip():
+                translated_chunks.append(chunk)
+                continue
+            try:
+                result = self._pipeline(chunk, num_beams=self._num_beams)
+                translated_chunks.append(result[0]["translation_text"])
+            except Exception as exc:
+                logger.warning(f"번역 실패 (chunk): {exc}")
+                translated_chunks.append(chunk)   # 원문 유지
+
+        return " ".join(translated_chunks)
+
+    def translate_batch(self, texts: list[str]) -> list[str]:
+        self.load_model()
+        results = []
+        for text in texts:
+            results.append(self.translate(text))
+        return results
+
+    def _split_into_chunks(self, text: str) -> list[str]:
+        """
+        긴 텍스트를 MAX_TOKENS 이하의 청크로 분리한다.
+        문장 단위 분할 우선, 문장이 너무 길면 단어 단위로 자른다.
+        """
+        sentences = re.split(r'(?<=[.!?])\s+', text.strip())
+        chunks = []
+        current = []
+        current_len = 0
+
+        for sent in sentences:
+            sent_len = len(sent.split())
+            if current_len + sent_len > MAX_TOKENS:
+                if current:
+                    chunks.append(" ".join(current))
+                current = [sent]
+                current_len = sent_len
+            else:
+                current.append(sent)
+                current_len += sent_len
+
+        if current:
+            chunks.append(" ".join(current))
+
+        return chunks or [text]
