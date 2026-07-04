@@ -56,28 +56,36 @@ class HwpxWriter:
         warnings: list[str] = []
         hwpx_doc = self._HwpxDocument.new()
 
-        # 페이지 인덱스별로 요소 그루핑
         pages: dict[int, list[DocumentElement]] = {}
         for elem in doc.elements:
             pages.setdefault(elem.page_index, []).append(elem)
 
-        for page_idx in sorted(pages.keys()):
-            # 영어 원문 섹션 헤더
-            hwpx_doc.add_paragraph(f"── 원문 (p.{page_idx + 1}) ──")
-            for elem in pages[page_idx]:
-                w = self._add_element(hwpx_doc, elem, use_translation=False)
-                warnings.extend(w)
+        sorted_pages = sorted(pages.keys())
+        total_pages = len(sorted_pages)
 
-            # 구분
-            hwpx_doc.add_paragraph("")
-            hwpx_doc.add_paragraph("─" * 40)
+        for page_num, page_idx in enumerate(sorted_pages, 1):
+            logger.info(f"hwpx 병기 작성 중: 페이지 {page_num}/{total_pages}")
+            try:
+                hwpx_doc.add_paragraph(f"── 원문 (p.{page_idx + 1}) ──")
+                for elem in pages[page_idx]:
+                    w = self._add_element(hwpx_doc, elem, use_translation=False)
+                    warnings.extend(w)
 
-            # 한국어 번역 섹션 헤더
-            hwpx_doc.add_paragraph(f"── 번역 (p.{page_idx + 1}) ──")
-            for elem in pages[page_idx]:
-                w = self._add_element(hwpx_doc, elem, use_translation=True)
-                warnings.extend(w)
-            hwpx_doc.add_paragraph("")
+                hwpx_doc.add_paragraph("")
+                hwpx_doc.add_paragraph("─" * 40)
+
+                hwpx_doc.add_paragraph(f"── 번역 (p.{page_idx + 1}) ──")
+                for elem in pages[page_idx]:
+                    w = self._add_element(hwpx_doc, elem, use_translation=True)
+                    warnings.extend(w)
+                hwpx_doc.add_paragraph("")
+            except Exception as exc:
+                logger.error(f"hwpx 페이지 {page_idx + 1} 작성 실패: {exc}")
+                warnings.append(f"페이지 {page_idx + 1}: hwpx 작성 실패 — {exc}")
+                try:
+                    hwpx_doc.add_paragraph(f"[페이지 {page_idx + 1} 작성 오류]")
+                except Exception:
+                    pass
 
         hwpx_doc.save_to_path(str(output_path))
         logger.info(f"영한 병기 hwpx 저장: {output_path}")

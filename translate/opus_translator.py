@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from typing import Optional
 
 from translate.base_translator import BaseTranslator
@@ -14,8 +15,9 @@ from translate.base_translator import BaseTranslator
 logger = logging.getLogger(__name__)
 
 MODEL_NAME = "Helsinki-NLP/opus-mt-en-ko"
-MAX_TOKENS = 512
-CHUNK_SENTENCES = 5   # 한 번에 번역할 최대 문장 수
+MAX_TOKENS = 200
+CHUNK_SENTENCES = 3
+TRANSLATE_TIMEOUT = 60
 
 
 class OpusMtTranslator(BaseTranslator):
@@ -70,11 +72,18 @@ class OpusMtTranslator(BaseTranslator):
                 translated_chunks.append(chunk)
                 continue
             try:
-                result = self._pipeline(chunk, num_beams=self._num_beams)
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    future = executor.submit(
+                        self._pipeline, chunk, num_beams=self._num_beams,
+                    )
+                    result = future.result(timeout=TRANSLATE_TIMEOUT)
                 translated_chunks.append(result[0]["translation_text"])
+            except FuturesTimeoutError:
+                logger.warning(f"번역 타임아웃 ({TRANSLATE_TIMEOUT}s): chunk len={len(chunk)}")
+                translated_chunks.append(chunk)
             except Exception as exc:
                 logger.warning(f"번역 실패 (chunk): {exc}")
-                translated_chunks.append(chunk)   # 원문 유지
+                translated_chunks.append(chunk)
 
         return " ".join(translated_chunks)
 

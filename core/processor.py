@@ -5,6 +5,7 @@ QThread 기반 비동기 실행, 진행률 시그널 발신.
 """
 from __future__ import annotations
 
+import gc
 import logging
 import time
 from dataclasses import dataclass, field
@@ -145,8 +146,11 @@ class ProcessWorker(QThread):
                     logger.warning(f"페이지 {page_idx + 1} 처리 실패: {exc}")
                     doc.failed_pages.append(page_idx)
                     result.warnings.append(f"페이지 {page_idx + 1}: 인식 실패 — {exc}")
+                finally:
+                    del pil_img
 
             handler.close()
+            gc.collect()
 
             if not result.success:
                 result.elapsed_seconds = time.time() - start_time
@@ -176,9 +180,15 @@ class ProcessWorker(QThread):
                     t_idx + 1, total_translate,
                     f"번역 중 ({t_idx + 1}/{total_translate})"
                 )
-                self._translate_element(elem, translator, glossary)
+                try:
+                    self._translate_element(elem, translator, glossary)
+                except Exception as exc:
+                    page = getattr(elem, "page_index", -1) + 1
+                    logger.warning(f"번역 실패 (페이지 {page}, 요소 {t_idx}): {exc}")
+                    result.warnings.append(f"페이지 {page}: 번역 실패 — 원문 유지")
 
             translator.unload_model()
+            gc.collect()
 
             # ──────────────────────────────────────────
             # 5. 문서 생성
