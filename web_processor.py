@@ -15,13 +15,18 @@ from typing import Optional, Callable
 
 from core.document_model import Document, Paragraph, Table, ImageBlock
 from core.pdf_handler import PDFHandler
-from ocr.paddle_ocr import PaddleOCREngine
 from translate.base_translator import BaseTranslator
 from translate.glossary import Glossary
 from translate.opus_translator import OpusMtTranslator
 from translate.nllb_translator import NLLBTranslator
 from export.docx_writer import DocxWriter
 from export.hwpx_writer import HwpxWriter
+
+try:
+    from ocr.paddle_ocr import PaddleOCREngine
+    HAS_OCR = True
+except ImportError:
+    HAS_OCR = False
 
 logger = logging.getLogger(__name__)
 
@@ -103,12 +108,17 @@ def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
         doc_meta = handler.get_meta()
         doc = Document(meta=doc_meta)
 
-        state.stage = "OCR 엔진 초기화 중..."
-        state.message = "OCR 엔진을 준비하고 있습니다..."
-        ocr_engine = PaddleOCREngine(
-            device=opts.ocr_device,
-            use_table=opts.use_table_recognition,
-        )
+        ocr_engine = None
+        if HAS_OCR:
+            state.stage = "OCR 엔진 초기화 중..."
+            state.message = "OCR 엔진을 준비하고 있습니다..."
+            ocr_engine = PaddleOCREngine(
+                device=opts.ocr_device,
+                use_table=opts.use_table_recognition,
+            )
+        else:
+            state.message = "OCR 미설치 — 텍스트 레이어 PDF만 처리 가능"
+            result.warnings.append("PaddleOCR 미설치: 이미지 기반 페이지는 건너뜁니다.")
 
         state.stage = "문서 인식 중..."
         processed = 0
@@ -129,8 +139,12 @@ def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
             try:
                 if has_text:
                     elements = handler.extract_text_elements(page_idx)
-                else:
+                elif ocr_engine:
                     elements = ocr_engine.process_image(pil_img, page_idx, image_save_dir)
+                else:
+                    doc.failed_pages.append(page_idx)
+                    result.warnings.append(f"페이지 {page_idx + 1}: OCR 미설치로 건너뜀")
+                    continue
 
                 for elem in elements:
                     doc.add(elem)

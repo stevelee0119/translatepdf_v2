@@ -2,10 +2,6 @@
 pypdfium2>=4.30.0
 pdfplumber>=0.11.0
 
-# OCR / 레이아웃 / 표 인식
-paddlepaddle==3.0.0
-paddleocr>=2.7.0
-
 # 번역 (로컬 NMT)
 transformers>=4.40.0
 torch>=2.1.0
@@ -25,3 +21,7 @@ huggingface-hub>=0.23.0
 Pillow>=10.0.0
 requests>=2.31.0
 tqdm>=4.66.0
+
+# OCR (선택사항 — 설치 실패 시 텍스트 레이어 PDF만 처리 가능)
+# paddlepaddle>=2.6.0
+# paddleocr>=2.7.0
