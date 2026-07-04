@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: translatepdf
+    runtime: docker
+    plan: standard
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: UPLOAD_DIR
+        value: /tmp/translatepdf/uploads
+      - key: OUTPUT_DIR
+        value: /tmp/translatepdf/output

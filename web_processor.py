@@ -1,0 +1,249 @@
+"""
+web_processor.py
+Qt 의존성 없는 웹용 PDF 처리 파이프라인.
+threading 기반 비동기 실행, 콜백으로 진행 상황 전달.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Optional, Callable
+
+from core.document_model import Document, Paragraph, Table, ImageBlock
+from core.pdf_handler import PDFHandler
+from ocr.paddle_ocr import PaddleOCREngine
+from translate.base_translator import BaseTranslator
+from translate.glossary import Glossary
+from translate.opus_translator import OpusMtTranslator
+from translate.nllb_translator import NLLBTranslator
+from export.docx_writer import DocxWriter
+from export.hwpx_writer import HwpxWriter
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class WebProcessOptions:
+    pdf_path: Path
+    output_dir: Path
+    page_start: int = 0
+    page_end: Optional[int] = None
+    ocr_dpi: int = 200
+    use_table_recognition: bool = True
+    translator_engine: str = "opus"
+    quality_mode: str = "fast"
+    translation_mode: str = "korean_only"
+    output_hwpx: bool = False
+    output_docx: bool = True
+    ocr_device: str = "cpu"
+
+
+@dataclass
+class WebProcessResult:
+    output_files: list[Path] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    failed_pages: list[int] = field(default_factory=list)
+    review_tables: list[int] = field(default_factory=list)
+    elapsed_seconds: float = 0.0
+    success: bool = True
+    error_message: str = ""
+
+
+class TaskState:
+    def __init__(self) -> None:
+        self.task_id: str = str(uuid.uuid4())
+        self.stage: str = "대기 중"
+        self.progress: int = 0
+        self.total: int = 100
+        self.message: str = ""
+        self.done: bool = False
+        self.result: Optional[WebProcessResult] = None
+        self.cancelled: bool = False
+
+
+_tasks: dict[str, TaskState] = {}
+
+
+def get_task(task_id: str) -> Optional[TaskState]:
+    return _tasks.get(task_id)
+
+
+def start_processing(options: WebProcessOptions) -> str:
+    state = TaskState()
+    _tasks[state.task_id] = state
+
+    thread = threading.Thread(
+        target=_run_pipeline,
+        args=(options, state),
+        daemon=True,
+    )
+    thread.start()
+    return state.task_id
+
+
+def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
+    start_time = time.time()
+    result = WebProcessResult()
+
+    try:
+        opts.output_dir.mkdir(parents=True, exist_ok=True)
+        image_save_dir = opts.output_dir / "images"
+
+        state.stage = "PDF 분석 중..."
+        state.message = "PDF 파일을 열고 있습니다..."
+        handler = PDFHandler(opts.pdf_path)
+        handler.open()
+        total_pages = handler.page_count
+        end_page = opts.page_end if opts.page_end is not None else total_pages - 1
+        end_page = min(end_page, total_pages - 1)
+        doc_meta = handler.get_meta()
+        doc = Document(meta=doc_meta)
+
+        state.stage = "OCR 엔진 초기화 중..."
+        state.message = "OCR 엔진을 준비하고 있습니다..."
+        ocr_engine = PaddleOCREngine(
+            device=opts.ocr_device,
+            use_table=opts.use_table_recognition,
+        )
+
+        state.stage = "문서 인식 중..."
+        processed = 0
+        target_pages = end_page - opts.page_start + 1
+
+        for page_idx, has_text, pil_img in handler.iter_pages(
+            start=opts.page_start, end=end_page, dpi=opts.ocr_dpi
+        ):
+            if state.cancelled:
+                result.success = False
+                result.error_message = "사용자가 작업을 취소했습니다."
+                break
+
+            processed += 1
+            state.progress = int(processed / target_pages * 40)
+            state.message = f"페이지 {page_idx + 1} / {total_pages} 인식 중"
+
+            try:
+                if has_text:
+                    elements = handler.extract_text_elements(page_idx)
+                else:
+                    elements = ocr_engine.process_image(pil_img, page_idx, image_save_dir)
+
+                for elem in elements:
+                    doc.add(elem)
+                    if hasattr(elem, "needs_review") and elem.needs_review:
+                        doc.review_tables.append(page_idx)
+
+            except Exception as exc:
+                logger.warning(f"페이지 {page_idx + 1} 처리 실패: {exc}")
+                doc.failed_pages.append(page_idx)
+                result.warnings.append(f"페이지 {page_idx + 1}: 인식 실패 — {exc}")
+
+        handler.close()
+
+        if not result.success:
+            result.elapsed_seconds = time.time() - start_time
+            state.result = result
+            state.done = True
+            return
+
+        state.stage = "번역 중..."
+        glossary = Glossary()
+        glossary.load()
+
+        translator = _get_translator(opts)
+        translator.load_model()
+
+        elements_to_translate = [
+            e for e in doc.elements
+            if isinstance(e, (Paragraph, Table))
+        ]
+        total_translate = len(elements_to_translate)
+
+        for t_idx, elem in enumerate(elements_to_translate):
+            if state.cancelled:
+                break
+            state.progress = 40 + int((t_idx + 1) / max(total_translate, 1) * 50)
+            state.message = f"번역 중 ({t_idx + 1}/{total_translate})"
+            _translate_element(elem, translator, glossary)
+
+        translator.unload_model()
+
+        state.stage = "문서 생성 중..."
+        state.progress = 90
+        stem = opts.pdf_path.stem
+        output_files = []
+
+        if opts.output_docx:
+            docx_writer = DocxWriter()
+            original_docx = opts.output_dir / f"{stem}_원문.docx"
+            docx_writer.write_original(doc, original_docx)
+            output_files.append(original_docx)
+
+            if opts.translation_mode == "korean_only":
+                trans_docx = opts.output_dir / f"{stem}_번역.docx"
+                docx_writer.write_translated(doc, trans_docx)
+                output_files.append(trans_docx)
+            else:
+                bilingual_docx = opts.output_dir / f"{stem}_영한병기.docx"
+                docx_writer.write_bilingual(doc, bilingual_docx)
+                output_files.append(bilingual_docx)
+
+        if opts.output_hwpx:
+            hwpx_writer = HwpxWriter()
+            original_hwpx = opts.output_dir / f"{stem}_원문.hwpx"
+            hw_warns = hwpx_writer.write_original(doc, original_hwpx)
+            result.warnings.extend(hw_warns)
+            output_files.append(original_hwpx)
+
+            if opts.translation_mode == "korean_only":
+                trans_hwpx = opts.output_dir / f"{stem}_번역.hwpx"
+                hw_warns = hwpx_writer.write_translated(doc, trans_hwpx)
+                result.warnings.extend(hw_warns)
+                output_files.append(trans_hwpx)
+            else:
+                bilingual_hwpx = opts.output_dir / f"{stem}_영한병기.hwpx"
+                hw_warns = hwpx_writer.write_bilingual(doc, bilingual_hwpx)
+                result.warnings.extend(hw_warns)
+                output_files.append(bilingual_hwpx)
+
+        result.output_files = output_files
+        result.failed_pages = doc.failed_pages
+        result.review_tables = list(set(doc.review_tables))
+        result.elapsed_seconds = time.time() - start_time
+        result.success = True
+        state.progress = 100
+
+    except Exception as exc:
+        logger.exception(f"처리 중 치명적 오류: {exc}")
+        result.success = False
+        result.error_message = str(exc)
+        result.elapsed_seconds = time.time() - start_time
+
+    state.result = result
+    state.done = True
+    state.stage = "완료" if result.success else "오류 발생"
+
+
+def _get_translator(opts: WebProcessOptions) -> BaseTranslator:
+    num_beams = 4 if opts.quality_mode == "accurate" else 2
+    if opts.translator_engine == "nllb":
+        return NLLBTranslator(num_beams=num_beams)
+    return OpusMtTranslator(num_beams=num_beams)
+
+
+def _translate_element(elem, translator: BaseTranslator, glossary: Glossary) -> None:
+    if isinstance(elem, Paragraph) and elem.text:
+        processed, ph_map = glossary.preprocess(elem.text)
+        raw_translated = translator.translate(processed)
+        elem.translated_text = glossary.postprocess(raw_translated, ph_map)
+    elif isinstance(elem, Table):
+        for row in elem.cells:
+            for cell in row:
+                if cell.text:
+                    processed, ph_map = glossary.preprocess(cell.text)
+                    raw_translated = translator.translate(processed)
+                    cell.translated_text = glossary.postprocess(raw_translated, ph_map)

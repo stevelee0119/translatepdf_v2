@@ -84,7 +84,7 @@ class MainWindow(QMainWindow):
         self._glossary = Glossary()
         self._glossary.load()
 
-        self.setWindowTitle("PDF 변환·번역기 — 교범 AI 도우미")
+        self.setWindowTitle("PDF 변환·번역기 — 육군종합행정학교 AI 동아리")
         self.setMinimumSize(1000, 700)
         self.resize(1200, 800)
 
@@ -169,6 +169,14 @@ class MainWindow(QMainWindow):
         title_col.addWidget(sub)
         layout.addLayout(title_col)
         layout.addStretch()
+
+        org_badge = QLabel("🎖 육군종합행정학교 AI 동아리")
+        org_badge.setStyleSheet(
+            f"background: {P['bg_card']}; color: {P['accent_hover']}; "
+            f"border: 1px solid {P['accent']}; border-radius: 8px; "
+            f"padding: 6px 14px; font-size: 12px; font-weight: bold;"
+        )
+        layout.addWidget(org_badge)
 
         badge = QLabel("🔒 로컬 처리 — 외부 전송 없음")
         badge.setStyleSheet(

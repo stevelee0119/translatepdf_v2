@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF 변환·번역기 — 육군종합행정학교 AI 동아리</title>
+<style>
+:root {
+  --bg-base: #0F1117;
+  --bg-surface: #1A1D27;
+  --bg-card: #22263A;
+  --bg-hover: #2C3254;
+  --accent: #4F8EF7;
+  --accent-hover: #6BA3FF;
+  --accent-dark: #2D5DB8;
+  --success: #34C97A;
+  --warning: #F5A623;
+  --danger: #E0453A;
+  --text-primary: #E8EAF6;
+  --text-secondary: #9097B8;
+  --text-muted: #5A6080;
+  --border: #2E3350;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: "Malgun Gothic", "맑은 고딕", "Noto Sans KR", -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+/* ── 헤더 ── */
+.header {
+  background: linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-card) 100%);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 32px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.header-icon { font-size: 32px; }
+
+.header-titles { flex: 1; min-width: 200px; }
+.header-titles h1 {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.header-titles .subtitle {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.header-org {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 6px 14px;
+}
+.header-org .org-icon { font-size: 20px; }
+.header-org .org-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-hover);
+  white-space: nowrap;
+}
+
+.header-badge {
+  background: var(--bg-card);
+  color: var(--success);
+  border: 1px solid var(--success);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* ── 스텝 인디케이터 ── */
+.step-indicator {
+  display: flex;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 24px;
+}
+.step-item {
+  flex: 1;
+  text-align: center;
+  padding: 12px 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+  position: relative;
+  cursor: default;
+}
+.step-item.active {
+  color: var(--accent);
+  font-weight: bold;
+  border-bottom: 2px solid var(--accent);
+}
+.step-item.done {
+  color: var(--success);
+}
+.step-sep {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: 18px;
+  padding: 0 4px;
+}
+
+/* ── 메인 콘텐츠 ── */
+.main-content {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 32px 24px;
+}
+
+.page { display: none; }
+.page.active { display: block; }
+
+/* ── 카드 ── */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 20px;
+}
+
+.page-title {
+  font-size: 24px;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+.page-subtitle {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 24px;
+}
+
+/* ── 드롭존 ── */
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: 12px;
+  padding: 48px 24px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: var(--bg-surface);
+}
+.drop-zone:hover, .drop-zone.dragover {
+  border-color: var(--accent);
+  background: rgba(79, 142, 247, 0.05);
+}
+.drop-zone .icon { font-size: 48px; margin-bottom: 12px; }
+.drop-zone .text { color: var(--text-secondary); font-size: 14px; }
+.drop-zone .hint { color: var(--text-muted); font-size: 11px; margin-top: 8px; }
+
+/* ── 파일 정보 ── */
+.file-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-top: 16px;
+}
+.file-info .file-icon { font-size: 24px; }
+.file-info .file-details { flex: 1; }
+.file-info .file-name { font-weight: 600; }
+.file-info .file-meta { font-size: 11px; color: var(--text-secondary); }
+
+/* ── 폼 요소 ── */
+.section-title {
+  font-size: 14px;
+  font-weight: bold;
+  margin: 20px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+
+.checkbox-label, .radio-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+input[type="checkbox"], input[type="radio"] {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+
+select, input[type="number"] {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
+}
+select:focus, input[type="number"]:focus {
+  border-color: var(--accent);
+}
+
+.hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.separator {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 16px 0;
+}
+
+/* ── 버튼 ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 24px;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: background 0.2s;
+  text-decoration: none;
+}
+.btn-primary {
+  background: var(--accent);
+  color: white;
+}
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:disabled {
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+.btn-secondary {
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+.btn-secondary:hover { background: var(--bg-hover); }
+.btn-danger {
+  background: var(--danger);
+  color: white;
+}
+.btn-danger:hover { background: #FF5A5A; }
+.btn-lg { padding: 12px 32px; font-size: 14px; height: 44px; }
+
+.btn-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 24px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* ── 프로그레스 ── */
+.progress-container { text-align: center; }
+
+.progress-bar-wrapper {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  height: 24px;
+  overflow: hidden;
+  margin: 16px 0;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  border-radius: 10px;
+  transition: width 0.5s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: white;
+  font-weight: bold;
+  min-width: 40px;
+}
+
+.stage-label {
+  font-size: 16px;
+  font-weight: bold;
+  margin: 16px 0 8px;
+}
+
+.progress-message {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.elapsed {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+.log-area {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  margin-top: 20px;
+  max-height: 200px;
+  overflow-y: auto;
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-family: monospace;
+  text-align: left;
+}
+
+/* ── 결과 ── */
+.result-title {
+  font-size: 24px;
+  font-weight: bold;
+  text-align: center;
+}
+.result-title.success { color: var(--success); }
+.result-title.error { color: var(--danger); }
+
+.result-summary {
+  text-align: center;
+  color: var(--text-secondary);
+  margin: 8px 0 24px;
+}
+
+.file-list {
+  list-style: none;
+  padding: 0;
+}
+.file-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+.file-list li .file-info-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ── 푸터 ── */
+.footer {
+  text-align: center;
+  padding: 24px;
+  color: var(--text-muted);
+  font-size: 11px;
+  border-top: 1px solid var(--border);
+  margin-top: 40px;
+}
+.footer .org-name {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+/* ── 반응형 ── */
+@media (max-width: 640px) {
+  .header { padding: 12px 16px; gap: 10px; }
+  .header-titles h1 { font-size: 16px; }
+  .main-content { padding: 16px 12px; }
+  .card { padding: 16px; }
+  .drop-zone { padding: 32px 16px; }
+  .step-indicator { padding: 0 8px; }
+  .step-item { font-size: 11px; padding: 10px 4px; }
+  .btn-row { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ 헤더 ═══ -->
+<header class="header">
+  <div class="header-icon">🗂</div>
+  <div class="header-titles">
+    <h1>PDF 변환·번역기</h1>
+    <div class="subtitle">영문 PDF → 편집 가능한 한국어 문서 (hwpx·docx)</div>
+  </div>
+  <div class="header-org">
+    <span class="org-icon">🎖</span>
+    <span class="org-text">육군종합행정학교 AI 동아리</span>
+  </div>
+  <div class="header-badge">🌐 웹 버전</div>
+</header>
+
+<!-- ═══ 스텝 인디케이터 ═══ -->
+<nav class="step-indicator" id="stepIndicator">
+  <div class="step-item active" data-step="0">① 파일 업로드</div>
+  <div class="step-sep">›</div>
+  <div class="step-item" data-step="1">② 옵션 설정</div>
+  <div class="step-sep">›</div>
+  <div class="step-item" data-step="2">③ 변환 중</div>
+  <div class="step-sep">›</div>
+  <div class="step-item" data-step="3">④ 결과 확인</div>
+</nav>
+
+<!-- ═══ 메인 ═══ -->
+<main class="main-content">
+
+  <!-- ──── STEP 1: 파일 업로드 ──── -->
+  <section class="page active" id="page0">
+    <h2 class="page-title">PDF 파일 업로드</h2>
+    <p class="page-subtitle">영문 교범·논문 PDF를 선택하거나 아래 영역으로 끌어다 놓으세요.</p>
+
+    <div class="card">
+      <div class="drop-zone" id="dropZone">
+        <div class="icon">📄</div>
+        <div class="text">클릭하여 파일 선택 또는 드래그 앤 드롭</div>
+        <div class="hint">PDF 파일만 업로드 가능 (최대 100MB)</div>
+      </div>
+      <input type="file" id="fileInput" accept=".pdf" hidden>
+
+      <div id="fileInfo" style="display:none">
+        <div class="file-info">
+          <div class="file-icon">📄</div>
+          <div class="file-details">
+            <div class="file-name" id="fileName"></div>
+            <div class="file-meta" id="fileMeta"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="uploadProgress" style="display:none; margin-top:16px">
+        <div class="progress-bar-wrapper">
+          <div class="progress-bar-fill" id="uploadBar" style="width:0%">업로드 중...</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <div></div>
+      <button class="btn btn-primary btn-lg" id="btnToStep2" disabled>다음: 옵션 설정 →</button>
+    </div>
+  </section>
+
+  <!-- ──── STEP 2: 옵션 설정 ──── -->
+  <section class="page" id="page1">
+    <h2 class="page-title">변환 옵션 설정</h2>
+    <p class="page-subtitle" id="optFileLabel"></p>
+
+    <div class="card">
+      <!-- 출력 형식 -->
+      <div class="section-title">📄 출력 형식</div>
+      <div class="option-row">
+        <label class="checkbox-label">
+          <input type="checkbox" id="optDocx" checked> docx (Word 호환)
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="optHwpx"> hwpx (한/글 호환)
+        </label>
+      </div>
+      <div class="hint">✦ 이미지가 많은 문서는 docx를 권장합니다.</div>
+
+      <hr class="separator">
+
+      <!-- 번역 출력 방식 -->
+      <div class="section-title">🌐 번역 출력 방식</div>
+      <div class="option-row" style="flex-direction:column; align-items:flex-start; gap:8px">
+        <label class="radio-label">
+          <input type="radio" name="transMode" value="korean_only" checked> 한국어 번역본만 생성
+        </label>
+        <label class="radio-label">
+          <input type="radio" name="transMode" value="bilingual"> 원문 함께 보기 (영어·한국어 대조)
+        </label>
+      </div>
+
+      <hr class="separator">
+
+      <!-- 번역 품질 -->
+      <div class="section-title">⚡ 번역 품질 / 속도</div>
+      <div class="option-row">
+        <label class="radio-label">
+          <input type="radio" name="quality" value="fast" checked> 빠른 번역 (opus-mt, ~320MB)
+        </label>
+        <label class="radio-label">
+          <input type="radio" name="quality" value="accurate"> 정확한 번역 (NLLB-200, ~1.2GB)
+        </label>
+      </div>
+      <div class="hint" id="qualityHint">✦ 빠른 모드: opus-mt 번역 엔진. 속도 우선, 전문용어 정확도는 보통.</div>
+
+      <hr class="separator">
+
+      <!-- 표 인식 -->
+      <div class="section-title">🗂 표 인식</div>
+      <label class="checkbox-label">
+        <input type="checkbox" id="optTable" checked> 표를 표로 살리기 (끄면 이미지로 저장)
+      </label>
+      <div class="hint">✦ 켜면 셀을 편집할 수 있는 실제 표로 변환합니다.</div>
+
+      <hr class="separator">
+
+      <!-- 문서 인식 정밀도 -->
+      <div class="section-title">🔍 문서 인식 정밀도</div>
+      <div class="option-row">
+        <label class="radio-label">
+          <input type="radio" name="dpi" value="0"> 150 DPI (빠름)
+        </label>
+        <label class="radio-label">
+          <input type="radio" name="dpi" value="1" checked> 200 DPI (기본)
+        </label>
+        <label class="radio-label">
+          <input type="radio" name="dpi" value="2"> 300 DPI (정밀)
+        </label>
+      </div>
+
+      <hr class="separator">
+
+      <!-- 페이지 범위 -->
+      <div class="section-title">📑 변환할 페이지 범위</div>
+      <div class="option-row">
+        <label>시작: <input type="number" id="pageStart" value="1" min="1" style="width:80px"></label>
+        <label>끝: <input type="number" id="pageEnd" value="1" min="1" style="width:80px"></label>
+        <span class="hint" id="totalPagesHint"></span>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-secondary" id="btnBackTo1">← 파일 다시 선택</button>
+      <button class="btn btn-primary btn-lg" id="btnStartProcess">▶ 변환·번역 시작</button>
+    </div>
+  </section>
+
+  <!-- ──── STEP 3: 진행 중 ──── -->
+  <section class="page" id="page2">
+    <div class="card progress-container">
+      <h2 class="page-title">변환·번역 진행 중</h2>
+      <div class="stage-label" id="stageLabel">초기화 중...</div>
+      <div class="progress-bar-wrapper">
+        <div class="progress-bar-fill" id="processBar" style="width:0%">0%</div>
+      </div>
+      <div class="progress-message" id="processMessage"></div>
+      <div class="elapsed" id="elapsedTime">경과 시간: 0:00</div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">처리 로그</div>
+      <div class="log-area" id="logArea"></div>
+    </div>
+
+    <div class="btn-row" style="justify-content:center">
+      <button class="btn btn-danger" id="btnCancel">⏹ 작업 취소</button>
+    </div>
+  </section>
+
+  <!-- ──── STEP 4: 결과 ──── -->
+  <section class="page" id="page3">
+    <div class="card">
+      <div class="result-title" id="resultTitle"></div>
+      <div class="result-summary" id="resultSummary"></div>
+
+      <div class="section-title">생성된 파일</div>
+      <ul class="file-list" id="resultFileList"></ul>
+
+      <hr class="separator">
+
+      <div class="section-title">⚠ 검수 권장 항목</div>
+      <div class="review-box" id="reviewBox"></div>
+    </div>
+
+    <div class="btn-row" style="justify-content:center">
+      <button class="btn btn-primary btn-lg" id="btnRestart">🔄 새 파일 변환하기</button>
+    </div>
+  </section>
+
+</main>
+
+<!-- ═══ 푸터 ═══ -->
+<footer class="footer">
+  <div class="org-name">육군종합행정학교 AI 동아리</div>
+  <div style="margin-top:4px">PDF 변환·번역기 v1.0 — 영문 교범을 한국어 문서로 변환하는 AI 도구</div>
+</footer>
+
+<script>
+(function() {
+  // ── 상태 ──
+  let uploadedFile = null;  // { file_id, filename, page_count, size_kb }
+  let currentTaskId = null;
+  let currentFileId = null;
+  let processStartTime = 0;
+  let elapsedTimer = null;
+  let eventSource = null;
+
+  // ── DOM ──
+  const $ = s => document.querySelector(s);
+  const $$ = s => document.querySelectorAll(s);
+
+  const dropZone = $('#dropZone');
+  const fileInput = $('#fileInput');
+  const fileInfo = $('#fileInfo');
+  const uploadProgress = $('#uploadProgress');
+  const uploadBar = $('#uploadBar');
+
+  // ── 스텝 이동 ──
+  function goToStep(n) {
+    $$('.page').forEach((p, i) => p.classList.toggle('active', i === n));
+    $$('.step-item').forEach((s, i) => {
+      s.classList.remove('active', 'done');
+      if (i === n) s.classList.add('active');
+      else if (i < n) s.classList.add('done');
+    });
+    window.scrollTo(0, 0);
+  }
+
+  // ── STEP 1: 파일 업로드 ──
+  dropZone.addEventListener('click', () => fileInput.click());
+
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.classList.add('dragover');
+  });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    const files = e.dataTransfer.files;
+    if (files.length > 0 && files[0].name.toLowerCase().endsWith('.pdf')) {
+      uploadFile(files[0]);
+    }
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length > 0) uploadFile(fileInput.files[0]);
+  });
+
+  function uploadFile(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    dropZone.style.display = 'none';
+    uploadProgress.style.display = 'block';
+    uploadBar.style.width = '50%';
+    uploadBar.textContent = '업로드 중...';
+
+    fetch('/upload', { method: 'POST', body: formData })
+      .then(res => res.json())
+      .then(data => {
+        uploadProgress.style.display = 'none';
+        if (data.error) {
+          alert(data.error);
+          dropZone.style.display = 'block';
+          return;
+        }
+        uploadedFile = data;
+        showFileInfo(data);
+        $('#btnToStep2').disabled = false;
+      })
+      .catch(err => {
+        uploadProgress.style.display = 'none';
+        dropZone.style.display = 'block';
+        alert('업로드 실패: ' + err.message);
+      });
+  }
+
+  function showFileInfo(data) {
+    fileInfo.style.display = 'block';
+    $('#fileName').textContent = data.filename;
+    $('#fileMeta').textContent = `${data.size_kb.toLocaleString()} KB · ${data.page_count}페이지`;
+  }
+
+  $('#btnToStep2').addEventListener('click', () => {
+    if (!uploadedFile) return;
+    $('#optFileLabel').textContent = `파일: ${uploadedFile.filename}`;
+    $('#pageEnd').value = uploadedFile.page_count;
+    $('#pageEnd').max = uploadedFile.page_count;
+    $('#pageStart').max = uploadedFile.page_count;
+    $('#totalPagesHint').textContent = `(총 ${uploadedFile.page_count}페이지)`;
+    goToStep(1);
+  });
+
+  // ── STEP 2: 옵션 ──
+  $$('input[name="quality"]').forEach(r => {
+    r.addEventListener('change', () => {
+      const hint = $('#qualityHint');
+      hint.textContent = r.value === 'fast'
+        ? '✦ 빠른 모드: opus-mt 번역 엔진. 속도 우선, 전문용어 정확도는 보통.'
+        : '✦ 정확 모드: NLLB-200 번역 엔진. 속도 느림, 전문용어 처리 우수.';
+    });
+  });
+
+  $('#btnBackTo1').addEventListener('click', () => {
+    goToStep(0);
+    dropZone.style.display = 'block';
+    fileInfo.style.display = 'none';
+    uploadedFile = null;
+    $('#btnToStep2').disabled = true;
+    fileInput.value = '';
+  });
+
+  $('#btnStartProcess').addEventListener('click', () => {
+    if (!uploadedFile) return;
+
+    const qualityRadio = document.querySelector('input[name="quality"]:checked');
+    const quality = qualityRadio ? qualityRadio.value : 'fast';
+    const engine = quality === 'accurate' ? 'nllb' : 'opus';
+    const dpiRadio = document.querySelector('input[name="dpi"]:checked');
+    const dpiLevel = dpiRadio ? parseInt(dpiRadio.value) : 1;
+    const transModeRadio = document.querySelector('input[name="transMode"]:checked');
+    const transMode = transModeRadio ? transModeRadio.value : 'korean_only';
+
+    const body = {
+      file_id: uploadedFile.file_id,
+      filename: uploadedFile.filename,
+      page_count: uploadedFile.page_count,
+      page_start: parseInt($('#pageStart').value),
+      page_end: parseInt($('#pageEnd').value),
+      output_docx: $('#optDocx').checked,
+      output_hwpx: $('#optHwpx').checked,
+      engine: engine,
+      quality: quality,
+      dpi_level: dpiLevel,
+      use_table: $('#optTable').checked,
+      translation_mode: transMode,
+    };
+
+    goToStep(2);
+    startProcessing(body);
+  });
+
+  // ── STEP 3: 진행 ──
+  function startProcessing(body) {
+    $('#stageLabel').textContent = '초기화 중...';
+    $('#processBar').style.width = '0%';
+    $('#processBar').textContent = '0%';
+    $('#processMessage').textContent = '';
+    $('#logArea').innerHTML = '';
+    $('#btnCancel').disabled = false;
+
+    processStartTime = Date.now();
+    elapsedTimer = setInterval(updateElapsed, 1000);
+
+    currentFileId = body.file_id;
+
+    fetch('/process', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data.error) {
+          alert(data.error);
+          return;
+        }
+        currentTaskId = data.task_id;
+        listenProgress(data.task_id);
+      })
+      .catch(err => {
+        appendLog('❌ 처리 시작 실패: ' + err.message);
+      });
+  }
+
+  function listenProgress(taskId) {
+    if (eventSource) eventSource.close();
+    eventSource = new EventSource('/progress/' + taskId);
+
+    eventSource.onmessage = function(e) {
+      const d = JSON.parse(e.data);
+
+      if (d.error) {
+        appendLog('❌ ' + d.error);
+        eventSource.close();
+        return;
+      }
+
+      $('#stageLabel').textContent = d.stage;
+      $('#processBar').style.width = d.progress + '%';
+      $('#processBar').textContent = d.progress + '%';
+      if (d.message) {
+        $('#processMessage').textContent = d.message;
+        appendLog(d.message);
+      }
+
+      if (d.done) {
+        eventSource.close();
+        clearInterval(elapsedTimer);
+
+        if (d.result) {
+          showResult(d.result);
+        }
+      }
+    };
+
+    eventSource.onerror = function() {
+      eventSource.close();
+      clearInterval(elapsedTimer);
+    };
+  }
+
+  function updateElapsed() {
+    const elapsed = Math.floor((Date.now() - processStartTime) / 1000);
+    const m = Math.floor(elapsed / 60);
+    const s = elapsed % 60;
+    $('#elapsedTime').textContent = `경과 시간: ${m}:${s.toString().padStart(2, '0')}`;
+  }
+
+  function appendLog(msg) {
+    const area = $('#logArea');
+    area.innerHTML += msg + '<br>';
+    area.scrollTop = area.scrollHeight;
+  }
+
+  $('#btnCancel').addEventListener('click', () => {
+    if (!currentTaskId) return;
+    $('#btnCancel').disabled = true;
+    appendLog('⚠ 취소 요청 중...');
+    fetch('/cancel/' + currentTaskId, { method: 'POST' });
+  });
+
+  // ── STEP 4: 결과 ──
+  function showResult(result) {
+    goToStep(3);
+
+    const titleEl = $('#resultTitle');
+    const summaryEl = $('#resultSummary');
+
+    if (result.success) {
+      titleEl.textContent = '✅ 변환 완료!';
+      titleEl.className = 'result-title success';
+      const m = Math.floor(result.elapsed_seconds / 60);
+      const s = Math.floor(result.elapsed_seconds % 60);
+      summaryEl.textContent = `${result.files.length}개 파일 생성 완료 | 소요 시간: ${m}:${s.toString().padStart(2, '0')}`;
+    } else {
+      titleEl.textContent = '❌ 변환 실패';
+      titleEl.className = 'result-title error';
+      summaryEl.textContent = result.error_message || '알 수 없는 오류';
+    }
+
+    const fileList = $('#resultFileList');
+    fileList.innerHTML = '';
+    (result.files || []).forEach(f => {
+      const li = document.createElement('li');
+      li.innerHTML = `
+        <span class="file-info-text">📄 ${f.name} (${f.size_kb.toLocaleString()} KB)</span>
+        <a class="btn btn-secondary" href="/download/${currentFileId}/${encodeURIComponent(f.name)}" download>⬇ 다운로드</a>
+      `;
+      fileList.appendChild(li);
+    });
+
+    const reviewBox = $('#reviewBox');
+    const lines = [];
+    if (result.failed_pages && result.failed_pages.length > 0) {
+      lines.push('• 인식 실패 페이지: ' + result.failed_pages.map(p => p + 1).join(', ') + ' — 직접 확인 필요');
+    }
+    (result.warnings || []).slice(0, 5).forEach(w => lines.push('• ' + w));
+    if (lines.length === 0) lines.push('✅ 특이 사항 없음');
+    reviewBox.textContent = lines.join('\n');
+  }
+
+  $('#btnRestart').addEventListener('click', () => {
+    uploadedFile = null;
+    currentTaskId = null;
+    currentFileId = null;
+    dropZone.style.display = 'block';
+    fileInfo.style.display = 'none';
+    $('#btnToStep2').disabled = true;
+    fileInput.value = '';
+    goToStep(0);
+  });
+})();
+</script>
+</body>
+</html>
