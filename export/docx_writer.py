@@ -9,7 +9,6 @@ from __future__ import annotations
 import io
 import logging
 from pathlib import Path
-from typing import Optional
 
 from core.document_model import (
     Document,
@@ -77,9 +76,6 @@ class DocxWriter:
         원본 페이지 단위로 영어 → 한국어 순서로 배치하며,
         각 페이지 쌍 사이에 섹션 나누기를 삽입해 홀짝을 맞춘다.
         """
-        from docx.oxml.ns import qn  # type: ignore
-        from docx.oxml import OxmlElement  # type: ignore
-
         word_doc = self._WordDocument()
         self._apply_styles(word_doc)
         self._set_facing_pages(word_doc)
@@ -116,11 +112,13 @@ class DocxWriter:
 
     def _apply_styles(self, word_doc) -> None:
         """기본 폰트·스타일 설정."""
-        from docx.shared import Pt  # type: ignore
+        from docx.shared import Pt, Inches  # type: ignore
+        self._Pt = Pt
+        self._Inches = Inches
         style = word_doc.styles["Normal"]
         font = style.font
         font.name = "맑은 고딕"
-        font.size = Pt(10)
+        font.size = self._Pt(10)
 
     def _add_element(self, word_doc, elem: DocumentElement, use_translation: bool) -> None:
         if isinstance(elem, Paragraph):
@@ -133,7 +131,6 @@ class DocxWriter:
             self._add_page_break(word_doc)
 
     def _add_paragraph(self, word_doc, elem: Paragraph, use_translation: bool) -> None:
-        from docx.shared import Pt  # type: ignore
         text = (elem.translated_text if use_translation and elem.translated_text else elem.text)
         style_name = _HEADING_STYLE.get(elem.heading_level, "Normal")
         try:
@@ -148,9 +145,6 @@ class DocxWriter:
                 run.italic = True
 
     def _add_table(self, word_doc, elem: Table, use_translation: bool) -> None:
-        from docx.shared import Pt  # type: ignore
-        from docx.oxml.ns import qn  # type: ignore
-
         if elem.rows == 0 or elem.cols == 0:
             return
 
@@ -173,7 +167,7 @@ class DocxWriter:
             word_doc.add_paragraph(elem.caption, style="Caption")
 
     def _add_image(self, word_doc, elem: ImageBlock) -> None:
-        from docx.shared import Inches  # type: ignore
+        Inches = self._Inches
         img = elem.image
         img_path = elem.image_path
 
@@ -193,8 +187,6 @@ class DocxWriter:
             word_doc.add_paragraph(elem.caption, style="Caption")
 
     def _add_page_break(self, word_doc) -> None:
-        from docx.oxml.ns import qn  # type: ignore
-        from docx.oxml import OxmlElement  # type: ignore
         para = word_doc.add_paragraph()
         run = para.add_run()
         run.add_break()
@@ -202,7 +194,7 @@ class DocxWriter:
     def _add_odd_page_break(self, word_doc) -> None:
         """홀수 페이지에서 시작하는 섹션 나누기 (맞쪽 정렬용)."""
         from docx.oxml import OxmlElement  # type: ignore
-        from docx.oxml.ns import qn  # type: ignore
+        from docx.oxml.ns import qn  # type: ignore  # 여기서만 사용
         para = word_doc.add_paragraph()
         pPr = OxmlElement("w:pPr")
         sectPr = OxmlElement("w:sectPr")
@@ -215,7 +207,6 @@ class DocxWriter:
     def _set_facing_pages(self, word_doc) -> None:
         """문서 속성을 맞쪽(facing pages) 레이아웃으로 설정."""
         from docx.oxml import OxmlElement  # type: ignore
-        from docx.oxml.ns import qn  # type: ignore
         settings = word_doc.settings.element
         mirror = OxmlElement("w:mirrorMargins")
         settings.append(mirror)

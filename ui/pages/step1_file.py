@@ -12,7 +12,7 @@ from PySide6.QtGui import QPixmap, QImage  # type: ignore
 from PySide6.QtWidgets import (  # type: ignore
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QListWidget, QListWidgetItem, QFrame, QSizePolicy,
-    QScrollArea, QGroupBox,
+    QScrollArea,
 )
 
 from ui.widgets.drop_zone import DropZone

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal, QPropertyAnimation, QEasingCurve, Property  # type: ignore
+from PySide6.QtCore import Qt, Signal  # type: ignore
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QPainter, QColor, QPen, QFont  # type: ignore
 from PySide6.QtWidgets import QWidget, QLabel, QVBoxLayout, QPushButton, QFileDialog  # type: ignore
 

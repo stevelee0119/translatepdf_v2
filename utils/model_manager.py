@@ -5,7 +5,6 @@ HuggingFace 모델 다운로드·캐시 관리.
 """
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 from pathlib import Path

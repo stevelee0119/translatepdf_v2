@@ -81,23 +81,6 @@ class Glossary:
     # 번역 파이프라인 적용
     # ------------------------------------------------------------------
 
-    def apply_to_translation(self, translated_text: str, original_text: str) -> str:
-        """
-        번역 결과에 용어집을 사후 적용한다.
-        원문에서 발견된 영어 용어가 번역 결과에 영어 그대로 남아 있으면 한국어로 치환한다.
-        """
-        if not self._terms:
-            return translated_text
-
-        result = translated_text
-        # 긴 용어 우선 적용 (부분 매칭 방지)
-        sorted_terms = sorted(self._terms.items(), key=lambda x: -len(x[0]))
-        for en, ko in sorted_terms:
-            # 대소문자 무시, 단어 경계 매칭
-            pattern = re.compile(re.escape(en), re.IGNORECASE)
-            result = pattern.sub(ko, result)
-        return result
-
     def preprocess(self, text: str) -> tuple[str, dict[str, str]]:
         """
         번역 전: 용어집 항목을 고유 플레이스홀더로 치환.

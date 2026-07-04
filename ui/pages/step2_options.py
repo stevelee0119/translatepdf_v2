@@ -11,7 +11,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal  # type: ignore
 from PySide6.QtWidgets import (  # type: ignore
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QCheckBox, QRadioButton, QButtonGroup, QSlider, QGroupBox,
+    QCheckBox, QRadioButton, QButtonGroup, QSlider,
     QSpinBox, QLineEdit, QFileDialog, QFrame, QScrollArea,
 )
 
