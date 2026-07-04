@@ -4,6 +4,7 @@ services:
     runtime: docker
     plan: standard
     healthCheckPath: /health
+    dockerfilePath: ./Dockerfile
     envVars:
       - key: PORT
         value: "10000"
