@@ -80,11 +80,13 @@ class ProcessWorker(QThread):
         self.requestInterruption()
 
     def run(self) -> None:
+        import sys
         start_time = time.time()
         result = ProcessResult()
         opts = self.options
 
         try:
+            sys.excepthook = self._exception_hook
             # 출력 디렉터리 준비
             opts.output_dir.mkdir(parents=True, exist_ok=True)
             image_save_dir = opts.output_dir / "images"
@@ -236,20 +238,32 @@ class ProcessWorker(QThread):
             result.elapsed_seconds = time.time() - start_time
             result.success = True
 
+        except MemoryError:
+            logger.error("메모리 부족으로 처리 중단")
+            gc.collect()
+            result.success = False
+            result.error_message = "메모리 부족: 더 작은 문서로 분할하거나 다른 프로그램을 종료한 후 재시도하세요."
+            result.elapsed_seconds = time.time() - start_time
         except Exception as exc:
             logger.exception(f"처리 중 치명적 오류: {exc}")
             result.success = False
             result.error_message = str(exc)
             result.elapsed_seconds = time.time() - start_time
 
-        self.finished_result.emit(result)
+        try:
+            self.finished_result.emit(result)
+        except RuntimeError:
+            logger.error("시그널 발신 실패 — GUI가 이미 종료됨")
+
+    def _exception_hook(self, exc_type, exc_value, exc_tb):
+        logger.error(f"처리 스레드 미처리 예외: {exc_type.__name__}: {exc_value}")
 
     # ------------------------------------------------------------------
     # 헬퍼
     # ------------------------------------------------------------------
 
     def _get_translator(self, opts: ProcessOptions) -> BaseTranslator:
-        num_beams = 4 if opts.quality_mode == "accurate" else 2
+        num_beams = 2 if opts.quality_mode == "accurate" else 1
         if opts.translator_engine == "nllb":
             return NLLBTranslator(num_beams=num_beams)
         return OpusMtTranslator(num_beams=num_beams)

@@ -5,6 +5,7 @@ facebook/nllb-200-distilled-600M 기반 고품질 로컬 번역기.
 """
 from __future__ import annotations
 
+import gc
 import logging
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 
@@ -16,13 +17,14 @@ MODEL_NAME = "facebook/nllb-200-distilled-600M"
 SRC_LANG = "eng_Latn"
 TGT_LANG = "kor_Hang"
 TRANSLATE_TIMEOUT = 60
+MAX_OUTPUT_LENGTH = 256
 
 
 class NLLBTranslator(BaseTranslator):
     """NLLB-200 기반 고품질 번역기 (느리지만 전문 용어 처리 우수)."""
 
     def __init__(self, num_beams: int = 4) -> None:
-        self._num_beams = num_beams
+        self._num_beams = min(num_beams, 2)
         self._tokenizer = None
         self._model = None
 
@@ -47,12 +49,19 @@ class NLLBTranslator(BaseTranslator):
         logger.info(f"NLLB 모델 로딩: {MODEL_NAME}")
         self._tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
         self._model = AutoModelForSeq2SeqLM.from_pretrained(MODEL_NAME)
+        self._model.eval()
         logger.info("NLLB 모델 로딩 완료.")
 
     def unload_model(self) -> None:
         self._model = None
         self._tokenizer = None
-        import gc; gc.collect()
+        gc.collect()
+        try:
+            import torch  # type: ignore
+            if hasattr(torch, "cuda"):
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
 
     def translate(self, text: str) -> str:
         if not text.strip():
@@ -77,14 +86,15 @@ class NLLBTranslator(BaseTranslator):
             return_tensors="pt",
             padding=True,
             truncation=True,
-            max_length=512,
+            max_length=MAX_OUTPUT_LENGTH,
         )
         with torch.no_grad():
             translated_tokens = self._model.generate(
                 **inputs,
                 forced_bos_token_id=self._tokenizer.convert_tokens_to_ids(TGT_LANG),
-                max_length=512,
+                max_length=MAX_OUTPUT_LENGTH,
                 num_beams=self._num_beams,
             )
         result = self._tokenizer.batch_decode(translated_tokens, skip_special_tokens=True)
+        del inputs, translated_tokens
         return result[0] if result else text

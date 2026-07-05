@@ -241,6 +241,12 @@ def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
         result.success = True
         state.progress = 100
 
+    except MemoryError:
+        logger.error("메모리 부족으로 처리 중단")
+        gc.collect()
+        result.success = False
+        result.error_message = "메모리 부족: 더 작은 문서로 분할하거나 다른 프로그램을 종료한 후 재시도하세요."
+        result.elapsed_seconds = time.time() - start_time
     except Exception as exc:
         logger.exception(f"처리 중 치명적 오류: {exc}")
         result.success = False
@@ -253,7 +259,7 @@ def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
 
 
 def _get_translator(opts: WebProcessOptions) -> BaseTranslator:
-    num_beams = 4 if opts.quality_mode == "accurate" else 2
+    num_beams = 2 if opts.quality_mode == "accurate" else 1
     if opts.translator_engine == "nllb":
         return NLLBTranslator(num_beams=num_beams)
     return OpusMtTranslator(num_beams=num_beams)
