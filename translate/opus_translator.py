@@ -27,7 +27,6 @@ class OpusMtTranslator(BaseTranslator):
         self._num_beams = num_beams
         self._tokenizer = None
         self._model = None
-        self._pipeline = None
 
     @property
     def name(self) -> str:
@@ -38,26 +37,23 @@ class OpusMtTranslator(BaseTranslator):
         return 380
 
     def load_model(self) -> None:
-        if self._pipeline is not None:
+        if self._model is not None:
             return
         try:
-            from transformers import pipeline as hf_pipeline  # type: ignore
+            from transformers import MarianMTModel, MarianTokenizer  # type: ignore
         except ImportError as exc:
             raise ImportError(
                 "transformers 패키지가 필요합니다. 'pip install transformers torch sentencepiece' 실행."
             ) from exc
 
         logger.info(f"번역 모델 로딩: {MODEL_NAME}")
-        self._pipeline = hf_pipeline(
-            "translation",
-            model=MODEL_NAME,
-            device=-1,  # CPU; GPU는 device=0
-            max_length=512,
-        )
+        self._tokenizer = MarianTokenizer.from_pretrained(MODEL_NAME)
+        self._model = MarianMTModel.from_pretrained(MODEL_NAME)
         logger.info("번역 모델 로딩 완료.")
 
     def unload_model(self) -> None:
-        self._pipeline = None
+        self._model = None
+        self._tokenizer = None
         import gc; gc.collect()
 
     def translate(self, text: str) -> str:
@@ -73,11 +69,9 @@ class OpusMtTranslator(BaseTranslator):
                 continue
             try:
                 with ThreadPoolExecutor(max_workers=1) as executor:
-                    future = executor.submit(
-                        self._pipeline, chunk, num_beams=self._num_beams,
-                    )
+                    future = executor.submit(self._translate_chunk, chunk)
                     result = future.result(timeout=TRANSLATE_TIMEOUT)
-                translated_chunks.append(result[0]["translation_text"])
+                translated_chunks.append(result)
             except FuturesTimeoutError:
                 logger.warning(f"번역 타임아웃 ({TRANSLATE_TIMEOUT}s): chunk len={len(chunk)}")
                 translated_chunks.append(chunk)
@@ -86,6 +80,24 @@ class OpusMtTranslator(BaseTranslator):
                 translated_chunks.append(chunk)
 
         return " ".join(translated_chunks)
+
+    def _translate_chunk(self, chunk: str) -> str:
+        import torch  # type: ignore
+        inputs = self._tokenizer(
+            chunk,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=512,
+        )
+        with torch.no_grad():
+            translated_tokens = self._model.generate(
+                **inputs,
+                max_length=512,
+                num_beams=self._num_beams,
+            )
+        result = self._tokenizer.batch_decode(translated_tokens, skip_special_tokens=True)
+        return result[0] if result else chunk
 
     def translate_batch(self, texts: list[str]) -> list[str]:
         self.load_model()
