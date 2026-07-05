@@ -16,9 +16,9 @@ MODEL_CACHE_DIR = Path(os.environ.get("APPDATA", Path.home())) / "translatepdf_v
 
 MODELS = {
     "opus": {
-        "repo_id": "Helsinki-NLP/opus-mt-en-ko",
-        "size_mb": 320,
-        "description": "빠른 번역 (opus-mt-en-ko, ~320MB)",
+        "repo_id": "Helsinki-NLP/opus-mt-tc-big-en-ko",
+        "size_mb": 380,
+        "description": "빠른 번역 (opus-mt-tc-big-en-ko, ~380MB)",
     },
     "nllb": {
         "repo_id": "facebook/nllb-200-distilled-600M",

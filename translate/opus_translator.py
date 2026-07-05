@@ -1,6 +1,6 @@
 """
 translate/opus_translator.py
-Helsinki-NLP/opus-mt-en-ko 모델을 사용한 로컬 NMT 번역기.
+Helsinki-NLP/opus-mt-tc-big-en-ko 모델을 사용한 로컬 NMT 번역기.
 완전 오프라인(초기 다운로드 후), CPU 동작.
 """
 from __future__ import annotations
@@ -14,14 +14,14 @@ from translate.base_translator import BaseTranslator
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME = "Helsinki-NLP/opus-mt-en-ko"
+MODEL_NAME = "Helsinki-NLP/opus-mt-tc-big-en-ko"
 MAX_TOKENS = 200
 CHUNK_SENTENCES = 3
 TRANSLATE_TIMEOUT = 60
 
 
 class OpusMtTranslator(BaseTranslator):
-    """Helsinki-NLP opus-mt-en-ko 기반 로컬 번역기."""
+    """Helsinki-NLP opus-mt-tc-big-en-ko 기반 로컬 번역기."""
 
     def __init__(self, num_beams: int = 4) -> None:
         self._num_beams = num_beams
@@ -31,11 +31,11 @@ class OpusMtTranslator(BaseTranslator):
 
     @property
     def name(self) -> str:
-        return "Helsinki-NLP opus-mt-en-ko (빠른 모드)"
+        return "Helsinki-NLP opus-mt-tc-big-en-ko (빠른 모드)"
 
     @property
     def model_size_mb(self) -> int:
-        return 320
+        return 380
 
     def load_model(self) -> None:
         if self._pipeline is not None:
