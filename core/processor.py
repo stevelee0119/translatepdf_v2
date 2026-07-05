@@ -263,10 +263,9 @@ class ProcessWorker(QThread):
     # ------------------------------------------------------------------
 
     def _get_translator(self, opts: ProcessOptions) -> BaseTranslator:
-        num_beams = 2 if opts.quality_mode == "accurate" else 1
         if opts.translator_engine == "nllb":
-            return NLLBTranslator(num_beams=num_beams)
-        return OpusMtTranslator(num_beams=num_beams)
+            return NLLBTranslator()
+        return OpusMtTranslator()
 
     def _translate_element(
         self,

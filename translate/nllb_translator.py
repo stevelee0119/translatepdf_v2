@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import gc
 import logging
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+import re
 
 from translate.base_translator import BaseTranslator
 
@@ -16,17 +16,19 @@ logger = logging.getLogger(__name__)
 MODEL_NAME = "facebook/nllb-200-distilled-600M"
 SRC_LANG = "eng_Latn"
 TGT_LANG = "kor_Hang"
-TRANSLATE_TIMEOUT = 60
-MAX_OUTPUT_LENGTH = 256
+MAX_TOKENS = 80
+MAX_OUTPUT_LENGTH = 200
+GC_EVERY_N_CHUNKS = 20
 
 
 class NLLBTranslator(BaseTranslator):
     """NLLB-200 기반 고품질 번역기 (느리지만 전문 용어 처리 우수)."""
 
-    def __init__(self, num_beams: int = 4) -> None:
-        self._num_beams = min(num_beams, 2)
+    def __init__(self, num_beams: int = 1) -> None:
+        self._num_beams = 1
         self._tokenizer = None
         self._model = None
+        self._chunk_counter = 0
 
     @property
     def name(self) -> str:
@@ -39,6 +41,9 @@ class NLLBTranslator(BaseTranslator):
     def load_model(self) -> None:
         if self._model is not None:
             return
+
+        gc.collect()
+
         try:
             from transformers import AutoModelForSeq2SeqLM, AutoTokenizer  # type: ignore
         except ImportError as exc:
@@ -68,21 +73,29 @@ class NLLBTranslator(BaseTranslator):
             return text
         self.load_model()
 
-        try:
-            with ThreadPoolExecutor(max_workers=1) as executor:
-                future = executor.submit(self._translate_impl, text)
-                return future.result(timeout=TRANSLATE_TIMEOUT)
-        except FuturesTimeoutError:
-            logger.warning(f"NLLB 번역 타임아웃 ({TRANSLATE_TIMEOUT}s): len={len(text)}")
-            return text
-        except Exception as exc:
-            logger.warning(f"NLLB 번역 오류: {exc}")
-            return text
+        chunks = self._split_into_chunks(text)
+        translated_chunks = []
+        for chunk in chunks:
+            if not chunk.strip():
+                translated_chunks.append(chunk)
+                continue
+            try:
+                result = self._translate_chunk(chunk)
+                translated_chunks.append(result)
+            except Exception as exc:
+                logger.warning(f"NLLB 번역 오류 (chunk): {exc}")
+                translated_chunks.append(chunk)
 
-    def _translate_impl(self, text: str) -> str:
+            self._chunk_counter += 1
+            if self._chunk_counter % GC_EVERY_N_CHUNKS == 0:
+                gc.collect()
+
+        return " ".join(translated_chunks)
+
+    def _translate_chunk(self, chunk: str) -> str:
         import torch  # type: ignore
         inputs = self._tokenizer(
-            text,
+            chunk,
             return_tensors="pt",
             padding=True,
             truncation=True,
@@ -92,9 +105,40 @@ class NLLBTranslator(BaseTranslator):
             translated_tokens = self._model.generate(
                 **inputs,
                 forced_bos_token_id=self._tokenizer.convert_tokens_to_ids(TGT_LANG),
-                max_length=MAX_OUTPUT_LENGTH,
+                max_new_tokens=MAX_OUTPUT_LENGTH,
                 num_beams=self._num_beams,
             )
         result = self._tokenizer.batch_decode(translated_tokens, skip_special_tokens=True)
         del inputs, translated_tokens
-        return result[0] if result else text
+        return result[0] if result else chunk
+
+    def _split_into_chunks(self, text: str) -> list[str]:
+        sentences = re.split(r'(?<=[.!?])\s+', text.strip())
+        chunks: list[str] = []
+        current: list[str] = []
+        current_len = 0
+
+        for sent in sentences:
+            words = sent.split()
+            sent_len = len(words)
+            if sent_len > MAX_TOKENS:
+                if current:
+                    chunks.append(" ".join(current))
+                    current = []
+                    current_len = 0
+                for i in range(0, sent_len, MAX_TOKENS):
+                    chunks.append(" ".join(words[i:i + MAX_TOKENS]))
+                continue
+            if current_len + sent_len > MAX_TOKENS:
+                if current:
+                    chunks.append(" ".join(current))
+                current = [sent]
+                current_len = sent_len
+            else:
+                current.append(sent)
+                current_len += sent_len
+
+        if current:
+            chunks.append(" ".join(current))
+
+        return chunks or [text]

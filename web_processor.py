@@ -259,10 +259,9 @@ def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
 
 
 def _get_translator(opts: WebProcessOptions) -> BaseTranslator:
-    num_beams = 2 if opts.quality_mode == "accurate" else 1
     if opts.translator_engine == "nllb":
-        return NLLBTranslator(num_beams=num_beams)
-    return OpusMtTranslator(num_beams=num_beams)
+        return NLLBTranslator()
+    return OpusMtTranslator()
 
 
 def _translate_element(elem, translator: BaseTranslator, glossary: Glossary) -> None:
