@@ -769,6 +769,8 @@ select:focus, input[type="number"]:focus {
     $('#processMessage').textContent = '';
     $('#logArea').innerHTML = '';
     $('#btnCancel').disabled = false;
+    reconnectCount = 0;
+    lastLogMessage = '';
 
     processStartTime = Date.now();
     elapsedTimer = setInterval(updateElapsed, 1000);
@@ -794,16 +796,32 @@ select:focus, input[type="number"]:focus {
       });
   }
 
+  const MAX_RECONNECT = 20;
+  let reconnectCount = 0;
+  let lastLogMessage = '';
+
+  function stopProgress() {
+    if (eventSource) {
+      eventSource.close();
+      eventSource = null;
+    }
+    clearInterval(elapsedTimer);
+    $('#btnCancel').disabled = true;
+  }
+
   function listenProgress(taskId) {
     if (eventSource) eventSource.close();
-    eventSource = new EventSource('/progress/' + taskId);
+    const es = new EventSource('/progress/' + taskId);
+    eventSource = es;
 
-    eventSource.onmessage = function(e) {
+    es.onmessage = function(e) {
+      reconnectCount = 0;
       const d = JSON.parse(e.data);
 
       if (d.error) {
-        appendLog('❌ ' + d.error);
-        eventSource.close();
+        $('#stageLabel').textContent = '오류 발생';
+        appendLog('❌ ' + d.error + ' (서버가 재시작되면 진행 중이던 작업이 사라집니다. 다시 시도해 주세요.)');
+        stopProgress();
         return;
       }
 
@@ -812,12 +830,15 @@ select:focus, input[type="number"]:focus {
       $('#processBar').textContent = d.progress + '%';
       if (d.message) {
         $('#processMessage').textContent = d.message;
-        appendLog(d.message);
+        // 같은 메시지가 매초 반복 기록되지 않도록 변경 시에만 로그 추가
+        if (d.message !== lastLogMessage) {
+          appendLog(d.message);
+          lastLogMessage = d.message;
+        }
       }
 
       if (d.done) {
-        eventSource.close();
-        clearInterval(elapsedTimer);
+        stopProgress();
 
         if (d.result) {
           showResult(d.result);
@@ -825,9 +846,21 @@ select:focus, input[type="number"]:focus {
       }
     };
 
-    eventSource.onerror = function() {
-      eventSource.close();
-      clearInterval(elapsedTimer);
+    es.onerror = function() {
+      es.close();
+      if (es !== eventSource || taskId !== currentTaskId) return;
+
+      reconnectCount += 1;
+      if (reconnectCount > MAX_RECONNECT) {
+        $('#stageLabel').textContent = '연결 끊김';
+        appendLog('❌ 서버와 연결할 수 없습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.');
+        stopProgress();
+        return;
+      }
+      appendLog(`⚠ 서버 연결이 끊어져 재연결합니다 (${reconnectCount}/${MAX_RECONNECT})`);
+      setTimeout(() => {
+        if (es === eventSource && taskId === currentTaskId) listenProgress(taskId);
+      }, Math.min(reconnectCount * 2000, 10000));
     };
   }
 

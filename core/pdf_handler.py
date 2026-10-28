@@ -7,6 +7,7 @@ PDF 로드·페이지 렌더링·텍스트 레이어 판별을 담당한다.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import Generator, Optional
 
@@ -100,7 +101,7 @@ def extract_text_elements_from_page(
         elements.append(tbl)
 
     # --- 텍스트(단락) 추출 ---
-    words = plumber_page.extract_words(keep_blank_chars=False, use_text_flow=True)
+    words = plumber_page.extract_words(keep_blank_chars=False, use_text_flow=True, extra_attrs=["size"])
     if not words:
         raw_text = plumber_page.extract_text() or ""
         for line in raw_text.splitlines():
@@ -132,20 +133,68 @@ def extract_text_elements_from_page(
     if current_line:
         lines.append(current_line)
 
+    line_infos: list[dict] = []
     for line_words in lines:
         line_text = " ".join(w["text"] for w in line_words).strip()
         if not line_text:
             continue
         avg_size = sum(w.get("size", 11) for w in line_words) / len(line_words)
-        style = TextStyle(font_size=avg_size)
+        line_infos.append({
+            "text": line_text,
+            "size": avg_size,
+            "top": min(w.get("top", 0) for w in line_words),
+            "bottom": max(w.get("bottom", 0) for w in line_words),
+            "x0": min(w.get("x0", 0) for w in line_words),
+            "heading": _guess_heading_level(line_text, avg_size),
+        })
+
+    # 라인 → 단락 병합 (줄마다 번역하면 문장이 잘리고 호출 수가 급증함)
+    paragraphs: list[list[dict]] = []
+    for info in line_infos:
+        if paragraphs and not _starts_new_paragraph(paragraphs[-1][-1], info):
+            paragraphs[-1].append(info)
+        else:
+            paragraphs.append([info])
+
+    for para_lines in paragraphs:
+        text = para_lines[0]["text"]
+        for info in para_lines[1:]:
+            # 줄 끝 하이픈은 공백 없이 이어 붙인다
+            text += info["text"] if text.endswith("-") else " " + info["text"]
+        avg_size = sum(i["size"] for i in para_lines) / len(para_lines)
         elements.append(Paragraph(
             page_index=page_index,
-            text=line_text,
-            heading_level=_guess_heading_level(line_text, avg_size),
-            style=style,
+            text=text,
+            heading_level=para_lines[0]["heading"],
+            style=TextStyle(font_size=avg_size),
         ))
 
     return elements
+
+
+# 단락 병합 기준
+PARA_GAP_RATIO = 0.7        # 줄 사이 빈 공간이 글자 크기 × 이 비율보다 크면 새 단락
+FONT_SIZE_TOLERANCE = 1.0   # 글자 크기 차이(pt)가 이보다 크면 새 단락
+INDENT_RATIO = 1.5          # 들여쓰기 폭이 글자 크기 × 이 비율 이상이면 새 단락
+_LIST_ITEM_RE = re.compile(r"^(?:[•●○■□▪◦*\-–—]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)]|\([ivxlcIVXLC]+\))\s")
+_SENTENCE_END_RE = re.compile(r"[.!?:;\"'”’)]$")
+
+
+def _starts_new_paragraph(prev: dict, cur: dict) -> bool:
+    """이전 라인과 현재 라인이 다른 단락인지 판정한다."""
+    size = max(prev["size"], cur["size"], 1.0)
+    gap = cur["top"] - prev["bottom"]
+    if gap > size * PARA_GAP_RATIO or gap < -size:  # 큰 줄 간격 또는 위로 되돌아감(다단 등)
+        return True
+    if abs(cur["size"] - prev["size"]) > FONT_SIZE_TOLERANCE:
+        return True
+    if cur["heading"] != prev["heading"]:
+        return True
+    if _LIST_ITEM_RE.match(cur["text"]):
+        return True
+    if cur["x0"] - prev["x0"] >= size * INDENT_RATIO and _SENTENCE_END_RE.search(prev["text"]):
+        return True
+    return False
 
 
 def _guess_heading_level(text: str, font_size: float = 11.0) -> HeadingLevel:
