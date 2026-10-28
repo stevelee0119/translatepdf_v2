@@ -1,13 +1,12 @@
 services:
   - type: web
     name: translatepdf
-    runtime: docker
+    runtime: python
     plan: standard
     healthCheckPath: /health
-    dockerfilePath: ./Dockerfile
+    buildCommand: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt
+    startCommand: gunicorn app:app -c gunicorn.conf.py
     envVars:
-      - key: PORT
-        value: "10000"
       - key: UPLOAD_DIR
         value: /tmp/translatepdf/uploads
       - key: OUTPUT_DIR
