@@ -5,6 +5,17 @@
 
 ---
 
+## 화면
+
+| 옵션 설정 | 결과 확인 |
+|---|---|
+| ![옵션 설정 화면](docs/images/options.png) | ![결과 확인 화면](docs/images/result.png) |
+
+## 설치 (Windows)
+
+[Releases](https://github.com/stevelee0119/translatepdf_v2/releases)에서 `PDF변환번역기_v*_setup.exe`를 내려받아 실행합니다.
+Python 설치가 필요 없습니다. 번역 모델은 첫 변환 때 한 번 내려받습니다(인터넷 필요).
+
 ## 주요 기능
 
 | 기능 | 설명 |
@@ -76,15 +87,27 @@ translatepdf_v2/
 
 ## 배포 (설치 파일 빌드)
 
+`v*` 태그를 올리면 GitHub Actions(`.github/workflows/release.yml`)가 Windows에서 설치 파일을 만들고,
+빌드된 실행 파일로 실제 변환·번역을 점검한 뒤 릴리스에 첨부합니다.
+
+```bash
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+직접 빌드하려면 (Windows, Python 3.11, [Inno Setup 6](https://jrsoftware.org/isinfo.php) 필요):
+
 ```powershell
-# PyInstaller 설치
-pip install pyinstaller
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements-desktop.txt pyinstaller
 
-# 빌드 (dist/PDF변환번역기/ 생성)
-pyinstaller build.spec
+# 1) 실행 파일 폴더 생성: dist\PDF변환번역기\
+pyinstaller build.spec --noconfirm
 
-# Inno Setup으로 설치파일(.exe) 생성
-# Inno Setup 6 설치 후:
+# 2) 빌드 결과 점검 (선택): 실제로 변환·번역해 selftest.json에 결과를 남긴다
+dist\PDF변환번역기\PDF변환번역기.exe --selftest tests\fixtures\sample.pdf selftest-out --ocr
+
+# 3) 설치 파일 생성: release\PDF변환번역기_v1.1.0_setup.exe
 iscc installer\setup.iss
 ```
 
