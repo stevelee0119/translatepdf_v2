@@ -24,7 +24,7 @@
 
 ## 설치 (Windows)
 
-[Releases](https://github.com/stevelee0119/translatepdf_v2/releases)에서 `PDF변환번역기_v*_setup.exe`를 내려받아 실행합니다.
+[Releases](https://github.com/stevelee0119/translatepdf_v2/releases)에서 `translatepdf_v*_setup.exe`를 내려받아 실행합니다.
 Python 설치가 필요 없습니다. 번역 모델은 첫 변환 때 한 번 내려받습니다(인터넷 필요).
 
 ## 주요 기능
@@ -116,7 +116,7 @@ pyinstaller build.spec --noconfirm
 # 2) 빌드 결과 점검 (선택): 실제로 변환·번역해 selftest.json에 결과를 남긴다
 dist\PDF변환번역기\PDF변환번역기.exe --selftest tests\fixtures\sample.pdf selftest-out --ocr
 
-# 3) 설치 파일 생성: release\PDF변환번역기_v1.1.0_setup.exe
+# 3) 설치 파일 생성: release\translatepdf_v1.1.0_setup.exe
 iscc installer\setup.iss
 ```
 
