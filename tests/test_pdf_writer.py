@@ -41,7 +41,9 @@ def test_writer_saves_text_table_and_image(document, tmp_path, method, expected)
 
     warnings = getattr(PdfWriter(), method)(document, output)
 
-    assert warnings == []
+    # 한글 글꼴 파일이 없는 컴퓨터(예: CI 서버)에서는 내장하지 못했다는 경고 한 건이 나온다.
+    font_installed = any(regular.exists() for regular, _bold in pdf_writer.FONT_CANDIDATES)
+    assert warnings == ([] if font_installed else [pdf_writer.FALLBACK_WARNING])
     text = "\n".join(pages_text(output))
     assert [item for item in expected if item not in text] == []
     with pdfplumber.open(str(output)) as pdf:
