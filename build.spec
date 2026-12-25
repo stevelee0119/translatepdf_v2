@@ -12,7 +12,7 @@ datas, binaries, hiddenimports = [], [], []
 # 실행 중에 데이터 파일·하위 모듈을 동적으로 찾는 패키지는 통째로 담는다.
 for package in (
     "paddlex", "paddleocr", "paddle",
-    "transformers", "tokenizers", "ctranslate2", "sentencepiece", "sacremoses",
+    "transformers", "tokenizers", "kernels", "ctranslate2", "sentencepiece", "sacremoses",
     "hwpx", "docx", "pdfplumber", "pdfminer", "pypdfium2", "pypdfium2_raw",
 ):
     pkg_datas, pkg_binaries, pkg_hidden = collect_all(package)
@@ -35,7 +35,7 @@ a = Analysis(
     hiddenimports=hiddenimports + ['selftest'],
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=['installer/rthook_site_packages.py'],
     excludes=['tkinter', 'jupyter', 'IPython'],
     noarchive=False,
 )
