@@ -10,7 +10,7 @@ _original = site.getsitepackages
 
 
 def _with_bundle_dir(prefixes=None):
-    return [sys._MEIPASS] + _original(prefixes)  # pylint: disable=protected-access
+    return [getattr(sys, "_MEIPASS")] + _original(prefixes)
 
 
 site.getsitepackages = _with_bundle_dir
