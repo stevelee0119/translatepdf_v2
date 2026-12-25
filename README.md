@@ -98,13 +98,11 @@ translatepdf_v2/
 
 ## 배포 (설치 파일 빌드)
 
-`v*` 태그를 올리면 GitHub Actions(`.github/workflows/release.yml`)가 Windows에서 설치 파일을 만들고,
-빌드된 실행 파일로 실제 변환·번역을 점검한 뒤 릴리스에 첨부합니다.
+GitHub Actions(`.github/workflows/release.yml`)가 Windows에서 설치 파일을 만들고,
+빌드된 실행 파일로 실제 변환·번역을 점검한 뒤 릴리스에 첨부합니다. 다음 중 하나로 시작합니다.
 
-```bash
-git tag v1.1.0
-git push origin v1.1.0
-```
+- **Actions에서 수동 실행**: Actions → "Windows installer" → Run workflow → `version`에 `1.1.0` 입력
+- **릴리스 발행**: Releases → Draft a new release → 태그 `v1.1.0` 생성 후 발행 (설치 파일이 자동으로 첨부됨)
 
 직접 빌드하려면 (Windows, Python 3.11, [Inno Setup 6](https://jrsoftware.org/isinfo.php) 필요):
 
