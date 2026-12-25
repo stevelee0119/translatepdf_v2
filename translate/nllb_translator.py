@@ -9,7 +9,7 @@ import gc
 import logging
 import re
 
-from translate.base_translator import BaseTranslator
+from translate.base_translator import BaseTranslator, needs_translation
 from utils.memory import require_memory
 
 logger = logging.getLogger(__name__)
@@ -75,7 +75,7 @@ class NLLBTranslator(BaseTranslator):
             pass
 
     def translate(self, text: str) -> str:
-        if not text.strip():
+        if not needs_translation(text):
             return text
         self.load_model()
 
