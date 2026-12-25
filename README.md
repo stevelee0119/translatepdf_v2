@@ -98,3 +98,20 @@ iscc installer\setup.iss
 | R2 | 무료 번역 전문용어 정확도 | 용어집 기능으로 보완 |
 | R3 | 복잡한 표 100% 복원 불가 | 검수 권장 항목으로 안내 |
 | R4 | OCR/번역 모델 용량·속도 | 첫 실행 후 로컬 캐시, GPU 가속 옵션 |
+
+---
+
+## 라이선스
+
+이 저장소의 코드는 [Apache License 2.0](LICENSE)으로 배포합니다.
+
+번역·OCR 모델은 첫 실행 때 각자 내려받으며, 코드와 별개로 **각 모델의 라이선스**를 따릅니다.
+
+| 구성 | 모델 | 라이선스 |
+|---|---|---|
+| 빠른 번역 | Helsinki-NLP/opus-mt-tc-big-en-ko | CC-BY-4.0 |
+| 고품질 번역 | facebook/nllb-200-distilled-600M | **CC-BY-NC-4.0 (비상업용)** |
+| OCR·레이아웃 | PaddleOCR PP-StructureV3 | Apache-2.0 |
+| GUI | PySide6 | LGPL-3.0 |
+
+> **주의:** NLLB-200은 비상업적 이용 조건(CC-BY-NC-4.0)입니다. 상업적 용도로 쓰려면 opus-mt(CC-BY-4.0) 엔진만 사용하거나 조건에 맞는 다른 모델로 교체해야 합니다. PySide6를 설치 파일로 배포할 때는 LGPL 고지·교체 가능성 요건을 지켜야 합니다.
