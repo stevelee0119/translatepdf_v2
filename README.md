@@ -126,3 +126,13 @@ iscc installer\setup.iss
 | GUI | PySide6 | LGPL-3.0 |
 
 > **주의:** NLLB-200은 비상업적 이용 조건(CC-BY-NC-4.0)입니다. 상업적 용도로 쓰려면 opus-mt(CC-BY-4.0) 엔진만 사용하거나 조건에 맞는 다른 모델로 교체해야 합니다. PySide6를 설치 파일로 배포할 때는 LGPL 고지·교체 가능성 요건을 지켜야 합니다.
+
+---
+
+## 관련 프로젝트
+
+같은 분야(국방·법무 실무 자동화)의 공개 도구입니다.
+
+- [ACASia_LAW](https://github.com/stevelee0119/ACASia_LAW) — AI가 지어낸 판례·법령 인용과 문서 내 모순을 검증하는 법률 서면 검증 도구
+- [newsletter_v2](https://github.com/stevelee0119/newsletter_v2) — 국방·법무 뉴스를 매일 자동 수집·정리해 보내는 일간 브리핑
+- [Collecting_resources](https://github.com/stevelee0119/Collecting_resources) — 공공·학술 공개자료를 매일 수집·요약하는 리서치 자동화
