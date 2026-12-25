@@ -1,23 +1,28 @@
-name: Pylint
+name: CI
 
 on: [push]
 
+permissions:
+  contents: read
+
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.8", "3.9", "3.10"]
     steps:
     - uses: actions/checkout@v4
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v3
+    - name: Set up Python
+      uses: actions/setup-python@v5
       with:
-        python-version: ${{ matrix.python-version }}
+        python-version: "3.11"
     - name: Install dependencies
+      # torch·transformers는 용량이 크고 테스트에 쓰이지 않아 제외한다.
       run: |
         python -m pip install --upgrade pip
-        pip install pylint
-    - name: Analysing the code with pylint
+        grep -vE '^(torch|transformers|sacremoses)\b' requirements.txt > ci-requirements.txt
+        pip install -r ci-requirements.txt pytest pylint
+    - name: Run tests
+      run: python -m pytest tests
+    - name: Run pylint (errors only)
+      # import-error: 설치하지 않은 데스크톱·모델 패키지. os.startfile: Windows 전용 API.
       run: |
-        pylint $(git ls-files '*.py')
+        pylint --errors-only --disable=import-error --generated-members=os.startfile,ctranslate2.* $(git ls-files '*.py')

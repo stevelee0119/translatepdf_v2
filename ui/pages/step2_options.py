@@ -92,7 +92,10 @@ class Step2OptionsPage(QWidget):
         self._chk_docx = QCheckBox("docx (Word 호환)")
         self._chk_docx.setChecked(self._config.output_format_docx)
         fmt_row.addWidget(self._chk_hwpx)
+        self._chk_pdf = QCheckBox("pdf (보기·인쇄용)")
+        self._chk_pdf.setChecked(self._config.output_format_pdf)
         fmt_row.addWidget(self._chk_docx)
+        fmt_row.addWidget(self._chk_pdf)
         fmt_row.addStretch()
         layout.addLayout(fmt_row)
         layout.addWidget(QLabel("  ✦ 이미지가 많은 문서는 docx를 권장합니다.", objectName="hint"))
@@ -253,7 +256,7 @@ class Step2OptionsPage(QWidget):
 
     def _get_quality_hint(self, val: int) -> str:
         if val == 0:
-            return "  ✦ 빠른 모드: opus-mt 번역 엔진 (~320MB). 속도 우선, 전문용어 정확도는 보통."
+            return "  ✦ 빠른 모드: opus-mt 번역 엔진 (~210MB). 속도 우선, 전문용어 정확도는 보통."
         return "  ✦ 정확 모드: NLLB-200 번역 엔진 (~1.2GB). 속도 느림, 전문용어 처리 우수."
 
     def _get_dpi_hint(self, val: int) -> str:
@@ -309,6 +312,7 @@ class Step2OptionsPage(QWidget):
             translation_mode="bilingual" if self._radio_bilingual.isChecked() else "korean_only",
             output_hwpx=self._chk_hwpx.isChecked(),
             output_docx=self._chk_docx.isChecked(),
+            output_pdf=self._chk_pdf.isChecked(),
         )
 
         # 설정 저장
@@ -320,6 +324,7 @@ class Step2OptionsPage(QWidget):
         self._config.use_table_recognition = opts.use_table_recognition
         self._config.output_format_hwpx = opts.output_hwpx
         self._config.output_format_docx = opts.output_docx
+        self._config.output_format_pdf = opts.output_pdf
         self._config.save()
 
         self.options_ready.emit(opts)

@@ -17,8 +17,8 @@ MODEL_CACHE_DIR = Path(os.environ.get("APPDATA", Path.home())) / "translatepdf_v
 MODELS = {
     "opus": {
         "repo_id": "Helsinki-NLP/opus-mt-tc-big-en-ko",
-        "size_mb": 380,
-        "description": "빠른 번역 (opus-mt-tc-big-en-ko, ~380MB)",
+        "size_mb": 210,
+        "description": "빠른 번역 (opus-mt-tc-big-en-ko, ~210MB)",
     },
     "nllb": {
         "repo_id": "facebook/nllb-200-distilled-600M",
@@ -40,6 +40,10 @@ class ModelManager:
         info = MODELS.get(engine)
         if not info:
             return False
+        if engine == "opus":
+            # opus는 변환된 CTranslate2 모델이 있어야 바로 실행할 수 있다.
+            from translate.opus_model import find_model_dir, is_ready
+            return is_ready(find_model_dir())
         repo_id = info["repo_id"]
         # HuggingFace는 ~/.cache/huggingface 에 저장하므로 그쪽도 체크
         hf_cache = Path.home() / ".cache" / "huggingface" / "hub"

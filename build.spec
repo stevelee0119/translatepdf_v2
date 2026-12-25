@@ -1,67 +1,46 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
 build.spec — PyInstaller 빌드 설정
-실행: pyinstaller build.spec
+실행: pyinstaller build.spec --noconfirm
 """
+from importlib.metadata import distributions
 
-block_cipher = None
+from PyInstaller.utils.hooks import collect_all, copy_metadata
+
+datas, binaries, hiddenimports = [], [], []
+
+# 실행 중에 데이터 파일·하위 모듈을 동적으로 찾는 패키지는 통째로 담는다.
+for package in (
+    "paddlex", "paddleocr", "paddle",
+    "transformers", "tokenizers", "kernels", "ctranslate2", "sentencepiece", "sacremoses",
+    "hwpx", "docx", "reportlab", "pdfplumber", "pdfminer", "pypdfium2", "pypdfium2_raw",
+):
+    pkg_datas, pkg_binaries, pkg_hidden = collect_all(package)
+    datas += pkg_datas
+    binaries += pkg_binaries
+    hiddenimports += pkg_hidden
+
+# paddlex·transformers는 설치된 패키지의 버전 정보를 실행 중에 조회한다.
+for dist in distributions():
+    try:
+        datas += copy_metadata(dist.metadata["Name"])
+    except Exception:
+        pass
 
 a = Analysis(
     ['main.py'],
     pathex=['.'],
-    binaries=[],
-    datas=[
-        # 리소스 파일 포함
-        ('resources', 'resources'),
-        ('ui/styles', 'ui/styles'),
-    ],
-    hiddenimports=[
-        # PySide6
-        'PySide6.QtCore',
-        'PySide6.QtGui',
-        'PySide6.QtWidgets',
-        # PDF
-        'pypdfium2',
-        'pdfplumber',
-        # OCR (PaddleOCR는 최초 실행 시 다운로드)
-        'PIL',
-        'PIL.Image',
-        'numpy',
-        # 번역
-        'transformers',
-        'transformers.models.marian',
-        'sentencepiece',
-        'sacremoses',
-        # 문서 생성
-        'docx',
-        'docx.shared',
-        'docx.oxml',
-        # hwpx
-        'hwpx',
-        # 유틸
-        'huggingface_hub',
-        'tqdm',
-        'requests',
-    ],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports + ['selftest'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[
-        # 불필요한 패키지 제거
-        'tkinter',
-        'matplotlib',
-        'scipy',
-        'sklearn',
-        'jupyter',
-        'IPython',
-    ],
-    win_no_prefer_redirects=False,
-    win_private_assemblies=False,
-    cipher=block_cipher,
+    excludes=['tkinter', 'jupyter', 'IPython'],
     noarchive=False,
 )
 
-pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
+pyz = PYZ(a.pure)
 
 exe = EXE(
     pyz,
@@ -72,23 +51,16 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,           # GUI 앱 — 콘솔창 숨김
     disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
-    icon='resources/icons/app.ico',   # 아이콘 (생성 필요)
 )
 
 coll = COLLECT(
     exe,
     a.binaries,
-    a.zipfiles,
     a.datas,
     strip=False,
-    upx=True,
-    upx_exclude=[],
+    upx=False,
     name='PDF변환번역기',
 )

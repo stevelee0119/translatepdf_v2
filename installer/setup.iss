@@ -1,9 +1,11 @@
-; installer/setup.iss
+﻿; installer/setup.iss
 ; Inno Setup 스크립트 — PDF 변환·번역기 Windows 설치파일 생성
 ; 필요: Inno Setup 6+ (https://jrsoftware.org/isinfo.php)
 
 #define MyAppName "PDF 변환·번역기"
-#define MyAppVersion "1.0.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.1.0"
+#endif
 #define MyAppPublisher "JAGC-AI"
 #define MyAppExeName "PDF변환번역기.exe"
 #define MyBuildDir "..\dist\PDF변환번역기"
@@ -18,8 +20,7 @@ DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 OutputDir=..\release
 OutputBaseFilename=PDF변환번역기_v{#MyAppVersion}_setup
-SetupIconFile=..\resources\icons\app.ico
-Compression=lzma2/ultra64
+Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64

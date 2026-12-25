@@ -6,7 +6,6 @@ PaddleOCR PPStructureV3를 사용해 페이지 이미지에서
 from __future__ import annotations
 
 import logging
-import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -25,10 +24,9 @@ from core.document_model import (
 logger = logging.getLogger(__name__)
 
 # PPStructureV3 레이아웃 타입 → 내부 분류
-_TITLE_TYPES = {"title", "section-header", "section_header"}
+_TITLE_TYPES = {"doc_title", "paragraph_title"}
 _TABLE_TYPES = {"table"}
 _FIGURE_TYPES = {"figure", "image", "chart"}
-_TEXT_TYPES = {"text", "paragraph", "list-item", "list_item", "caption", "footer", "header"}
 
 
 class PaddleOCREngine:
@@ -60,6 +58,8 @@ class PaddleOCREngine:
             use_doc_unwarping=True,
             use_textline_orientation=True,
             device=self._device,
+            # paddlepaddle 3.3.x의 oneDNN 실행기 오류(NotImplementedError) 회피
+            enable_mkldnn=False,
         )
         logger.info("PPStructureV3 모델 로딩 완료.")
 
@@ -81,60 +81,39 @@ class PaddleOCREngine:
         import numpy as np  # 지연 임포트 (paddleocr 없어도 앱 시작 가능)
         np_image = np.array(pil_image.convert("RGB"))
 
-        try:
-            results = list(self._pipeline.predict(np_image))
-        except Exception as exc:
-            logger.warning(f"페이지 {page_index + 1} OCR 오류: {exc}")
-            return []
+        # 오류는 호출자가 '인식 실패' 페이지로 기록하도록 그대로 전달한다.
+        results = list(self._pipeline.predict(np_image))
 
         elements: list[DocumentElement] = []
 
         for res in results:
-            # PPStructureV3 결과는 dict 또는 result 객체 형태
-            if hasattr(res, "res_dict"):
-                res = res.res_dict
-            if not isinstance(res, dict):
-                continue
+            for block in res["parsing_res_list"]:
+                label = block.label
+                text = (block.content or "").strip()
 
-            layout_items = res.get("layout_det_result", res.get("blocks", []))
-            if isinstance(layout_items, dict):
-                layout_items = layout_items.get("blocks", [])
-
-            for item in layout_items:
-                block_type = str(item.get("label", item.get("type", "text"))).lower()
-                block_text = item.get("text", "")
-                if isinstance(block_text, list):
-                    block_text = "\n".join(str(t) for t in block_text)
-                block_text = block_text.strip()
-
-                if block_type in _TITLE_TYPES:
-                    lvl = HeadingLevel.H1 if block_type == "title" else HeadingLevel.H2
+                if label in _TITLE_TYPES:
+                    lvl = HeadingLevel.H1 if label == "doc_title" else HeadingLevel.H2
                     elements.append(Paragraph(
                         page_index=page_index,
-                        text=block_text,
+                        text=text,
                         heading_level=lvl,
                         style=TextStyle(bold=True, font_size=14.0 if lvl == HeadingLevel.H1 else 12.0),
                     ))
-
-                elif block_type in _TABLE_TYPES:
-                    tbl = self._parse_table_item(item, page_index)
-                    elements.append(tbl)
-
-                elif block_type in _FIGURE_TYPES:
+                elif label in _TABLE_TYPES:
+                    elements.append(self._parse_table(text, page_index))
+                elif label in _FIGURE_TYPES:
                     img_block = self._extract_image_block(
-                        item, pil_image, page_index, image_save_dir
+                        block.bbox, pil_image, page_index, image_save_dir
                     )
                     if img_block:
                         elements.append(img_block)
-
-                elif block_type in _TEXT_TYPES or block_text:
-                    if block_text:
-                        elements.append(Paragraph(
-                            page_index=page_index,
-                            text=block_text,
-                            heading_level=HeadingLevel.BODY,
-                            style=TextStyle(),
-                        ))
+                elif text:
+                    elements.append(Paragraph(
+                        page_index=page_index,
+                        text=text,
+                        heading_level=HeadingLevel.BODY,
+                        style=TextStyle(),
+                    ))
 
         return elements
 
@@ -142,62 +121,31 @@ class PaddleOCREngine:
     # 내부 헬퍼
     # ------------------------------------------------------------------
 
-    def _parse_table_item(self, item: dict, page_index: int) -> Table:
-        """OCR 표 블록을 Table IR로 변환한다."""
-        # PPStructureV3는 html 또는 cells 형태로 표를 반환
-        html = item.get("html", "")
-        cells_raw = item.get("cells", item.get("cell_box_list", []))
-
-        # HTML 파싱이 가능하면 우선 사용
-        if html:
-            tbl = _html_table_to_ir(html, page_index)
-            if tbl:
-                return tbl
-
-        # fallback: cells 배열 파싱
-        if cells_raw:
-            return _cells_array_to_ir(cells_raw, page_index)
-
-        # 최후 fallback: 텍스트 덩어리로 반환
-        block_text = item.get("text", "").strip()
-        tbl = Table(page_index=page_index, rows=1, cols=1,
-                    cells=[[CellData(text=block_text)]])
-        tbl.needs_review = True
+    def _parse_table(self, html: str, page_index: int) -> Table:
+        """표 HTML을 Table IR로 변환한다. 해석할 수 없으면 한 칸짜리 표로 보존한다."""
+        tbl = _html_table_to_ir(html, page_index)
+        if tbl is None:
+            tbl = Table(page_index=page_index, rows=1, cols=1, cells=[[CellData(text=html)]])
+            tbl.needs_review = True
         return tbl
 
     def _extract_image_block(
         self,
-        item: dict,
+        bbox,
         full_page_img: Image.Image,
         page_index: int,
         save_dir: Optional[Path],
     ) -> Optional[ImageBlock]:
         """그림 영역을 crop하여 ImageBlock IR로 변환한다."""
-        bbox = item.get("bbox", item.get("box", None))
-        if bbox is None:
-            return None
-
         try:
-            if isinstance(bbox, (list, tuple)) and len(bbox) >= 4:
-                # [x1,y1,x2,y2] or [[x1,y1],[x2,y2],...]
-                if isinstance(bbox[0], (list, tuple)):
-                    xs = [p[0] for p in bbox]
-                    ys = [p[1] for p in bbox]
-                    box = (min(xs), min(ys), max(xs), max(ys))
-                else:
-                    box = (int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3]))
-                cropped = full_page_img.crop(box)
-            else:
-                return None
+            cropped = full_page_img.crop(tuple(int(v) for v in bbox))
         except Exception as exc:
             logger.warning(f"그림 crop 실패 (페이지 {page_index + 1}): {exc}")
             return None
 
-        caption = item.get("caption", "")
         img_block = ImageBlock(
             page_index=page_index,
             image=cropped,
-            caption=caption or None,
             width_pt=cropped.width * 0.75,
             height_pt=cropped.height * 0.75,
         )
@@ -267,28 +215,3 @@ def _html_table_to_ir(html: str, page_index: int) -> Optional[Table]:
     except Exception as exc:
         logger.warning(f"HTML 표 파싱 실패: {exc}")
         return None
-
-
-def _cells_array_to_ir(cells_raw: list, page_index: int) -> Table:
-    """셀 배열에서 Table IR를 구성한다."""
-    rows: list[list[CellData]] = []
-    cur_row: list[CellData] = []
-    prev_y = None
-
-    for cell in cells_raw:
-        text = str(cell.get("text", "")).strip()
-        bbox = cell.get("bbox", [0, 0, 0, 0])
-        y_top = bbox[1] if len(bbox) > 1 else 0
-        if prev_y is not None and abs(y_top - prev_y) > 5:
-            rows.append(cur_row)
-            cur_row = []
-        cur_row.append(CellData(text=text))
-        prev_y = y_top
-
-    if cur_row:
-        rows.append(cur_row)
-
-    cols = max((len(r) for r in rows), default=1)
-    tbl = Table(page_index=page_index, rows=len(rows), cols=cols, cells=rows)
-    tbl.needs_review = True  # 셀 배열 파싱은 검수 권장
-    return tbl

@@ -23,6 +23,7 @@ from translate.opus_translator import OpusMtTranslator
 from translate.nllb_translator import NLLBTranslator
 from export.docx_writer import DocxWriter
 from export.hwpx_writer import HwpxWriter
+from export.pdf_writer import PdfWriter
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ class ProcessOptions:
     translation_mode: str = "korean_only"  # "korean_only" | "bilingual"
     output_hwpx: bool = True
     output_docx: bool = True
+    output_pdf: bool = False
     ocr_device: str = "cpu"
 
 
@@ -231,6 +233,21 @@ class ProcessWorker(QThread):
                     hw_warns = hwpx_writer.write_bilingual(doc, bilingual_hwpx)
                     result.warnings.extend(hw_warns)
                     output_files.append(bilingual_hwpx)
+
+            if opts.output_pdf:
+                pdf_writer = PdfWriter()
+                original_pdf = opts.output_dir / f"{stem}_원문.pdf"
+                result.warnings.extend(pdf_writer.write_original(doc, original_pdf))
+                output_files.append(original_pdf)
+
+                if opts.translation_mode == "korean_only":
+                    trans_pdf = opts.output_dir / f"{stem}_번역.pdf"
+                    pdf_writer.write_translated(doc, trans_pdf)
+                    output_files.append(trans_pdf)
+                else:
+                    bilingual_pdf = opts.output_dir / f"{stem}_영한병기.pdf"
+                    pdf_writer.write_bilingual(doc, bilingual_pdf)
+                    output_files.append(bilingual_pdf)
 
             result.output_files = output_files
             result.failed_pages = doc.failed_pages

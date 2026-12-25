@@ -22,6 +22,7 @@ from translate.opus_translator import OpusMtTranslator
 from translate.nllb_translator import NLLBTranslator
 from export.docx_writer import DocxWriter
 from export.hwpx_writer import HwpxWriter
+from export.pdf_writer import PdfWriter
 
 try:
     from ocr.paddle_ocr import PaddleOCREngine
@@ -45,6 +46,7 @@ class WebProcessOptions:
     translation_mode: str = "korean_only"
     output_hwpx: bool = False
     output_docx: bool = True
+    output_pdf: bool = False
     ocr_device: str = "cpu"
 
 
@@ -72,6 +74,9 @@ class TaskState:
 
 
 _tasks: dict[str, TaskState] = {}
+_translators: dict[str, BaseTranslator] = {}
+_translator_lock = threading.Lock()
+_job_lock = threading.Lock()
 
 
 def get_task(task_id: str) -> Optional[TaskState]:
@@ -83,12 +88,19 @@ def start_processing(options: WebProcessOptions) -> str:
     _tasks[state.task_id] = state
 
     thread = threading.Thread(
-        target=_run_pipeline,
+        target=_run_when_idle,
         args=(options, state),
         daemon=True,
     )
     thread.start()
     return state.task_id
+
+
+def _run_when_idle(opts: WebProcessOptions, state: TaskState) -> None:
+    """메모리가 겹쳐 쓰이지 않도록 작업을 한 번에 하나씩 실행한다."""
+    state.message = "앞선 작업이 끝나기를 기다리고 있습니다..."
+    with _job_lock:
+        _run_pipeline(opts, state)
 
 
 def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
@@ -98,6 +110,10 @@ def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
     try:
         opts.output_dir.mkdir(parents=True, exist_ok=True)
         image_save_dir = opts.output_dir / "images"
+
+        state.stage = "번역 모델 준비 중..."
+        state.message = "번역 모델을 준비하고 있습니다..."
+        translator = _get_translator(opts.translator_engine)
 
         state.stage = "PDF 분석 중..."
         state.message = "PDF 파일을 열고 있습니다..."
@@ -172,9 +188,6 @@ def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
         glossary = Glossary()
         glossary.load()
 
-        translator = _get_translator(opts)
-        translator.load_model()
-
         elements_to_translate = [
             e for e in doc.elements
             if isinstance(e, (Paragraph, Table))
@@ -193,7 +206,6 @@ def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
                 logger.warning(f"번역 실패 (페이지 {page}, 요소 {t_idx}): {exc}")
                 result.warnings.append(f"페이지 {page}: 번역 실패 — 원문 유지")
 
-        translator.unload_model()
         gc.collect()
 
         state.stage = "문서 생성 중..."
@@ -234,6 +246,21 @@ def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
                 result.warnings.extend(hw_warns)
                 output_files.append(bilingual_hwpx)
 
+        if opts.output_pdf:
+            pdf_writer = PdfWriter()
+            original_pdf = opts.output_dir / f"{stem}_원문.pdf"
+            result.warnings.extend(pdf_writer.write_original(doc, original_pdf))
+            output_files.append(original_pdf)
+
+            if opts.translation_mode == "korean_only":
+                trans_pdf = opts.output_dir / f"{stem}_번역.pdf"
+                pdf_writer.write_translated(doc, trans_pdf)
+                output_files.append(trans_pdf)
+            else:
+                bilingual_pdf = opts.output_dir / f"{stem}_영한병기.pdf"
+                pdf_writer.write_bilingual(doc, bilingual_pdf)
+                output_files.append(bilingual_pdf)
+
         result.output_files = output_files
         result.failed_pages = doc.failed_pages
         result.review_tables = list(set(doc.review_tables))
@@ -258,10 +285,29 @@ def _run_pipeline(opts: WebProcessOptions, state: TaskState) -> None:
     state.stage = "완료" if result.success else "오류 발생"
 
 
-def _get_translator(opts: WebProcessOptions) -> BaseTranslator:
-    if opts.translator_engine == "nllb":
-        return NLLBTranslator()
-    return OpusMtTranslator()
+def _get_translator(engine: str) -> BaseTranslator:
+    """
+    번역기를 한 번만 로딩해 서버가 종료될 때까지 재사용한다.
+    로딩 순간에는 모델 크기의 약 2배 메모리가 필요해, 작업마다 다시 올리면
+    512MB 서버에서 두 번째 작업부터 강제 종료(OOM)된다.
+    """
+    with _translator_lock:
+        if engine not in _translators:
+            translator = NLLBTranslator() if engine == "nllb" else OpusMtTranslator()
+            translator.load_model()
+            _translators[engine] = translator
+        return _translators[engine]
+
+
+def preload_translator() -> None:
+    """메모리 여유가 가장 큰 서버 시작 직후에 기본 번역 모델을 미리 올린다."""
+    def load() -> None:
+        try:
+            _get_translator("opus")
+        except Exception as exc:
+            logger.warning(f"번역 모델 사전 로딩 실패: {exc}")
+
+    threading.Thread(target=load, daemon=True).start()
 
 
 def _translate_element(elem, translator: BaseTranslator, glossary: Glossary) -> None:

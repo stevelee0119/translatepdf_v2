@@ -15,6 +15,7 @@ from flask import (
     Flask, render_template, request, jsonify,
     send_from_directory, Response, stream_with_context,
 )
+from werkzeug.exceptions import NotFound
 from werkzeug.utils import secure_filename
 
 logging.basicConfig(
@@ -117,6 +118,7 @@ def start_process():
         translation_mode=data.get("translation_mode", "korean_only"),
         output_hwpx=data.get("output_hwpx", False),
         output_docx=data.get("output_docx", True),
+        output_pdf=data.get("output_pdf", False),
     )
 
     task_id = start_processing(options)
@@ -182,11 +184,14 @@ def cancel_task(task_id: str):
 
 @app.route("/download/<file_id>/<filename>")
 def download_file(file_id: str, filename: str):
-    directory = OUTPUT_DIR / file_id
-    safe_name = secure_filename(filename)
-    if not (directory / safe_name).exists():
+    # secure_filename은 한글을 제거해 "_원문"·"_번역" 파일을 찾지 못한다.
+    # OUTPUT_DIR 밖으로 벗어나는 경로는 send_from_directory가 차단한다.
+    try:
+        return send_from_directory(
+            str(OUTPUT_DIR), f"{file_id}/{filename}", as_attachment=True
+        )
+    except NotFound:
         return jsonify({"error": "파일을 찾을 수 없습니다."}), 404
-    return send_from_directory(str(directory), safe_name, as_attachment=True)
 
 
 @app.route("/health")

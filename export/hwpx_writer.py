@@ -2,7 +2,7 @@
 export/hwpx_writer.py
 Document IR → .hwpx 변환기.
 python-hwpx (HwpxDocument API) 기반.
-API: HwpxDocument.new() / add_paragraph() / save_to_path()
+API: HwpxDocument.new() / add_paragraph() / save()  (python-hwpx 7.x)
 """
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ class HwpxWriter:
                 except Exception:
                     pass
 
-        hwpx_doc.save_to_path(str(output_path))
+        hwpx_doc.save(str(output_path))
         logger.info(f"영한 병기 hwpx 저장: {output_path}")
         return warnings
 
@@ -103,7 +103,7 @@ class HwpxWriter:
             w = self._add_element(hwpx_doc, elem, use_translation=use_translation)
             warnings.extend(w)
 
-        hwpx_doc.save_to_path(str(output_path))
+        hwpx_doc.save(str(output_path))
         label = "원문" if not use_translation else "번역"
         logger.info(f"{label} hwpx 저장: {output_path}")
         return warnings

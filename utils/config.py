@@ -63,6 +63,14 @@ class AppConfig:
         self.set("output_format_docx", v)
 
     @property
+    def output_format_pdf(self) -> bool:
+        return self.get("output_format_pdf", True) in (True, "true")
+
+    @output_format_pdf.setter
+    def output_format_pdf(self, v: bool) -> None:
+        self.set("output_format_pdf", v)
+
+    @property
     def translation_mode(self) -> str:
         """'korean_only' or 'bilingual'"""
         return str(self.get("translation_mode", "korean_only"))
