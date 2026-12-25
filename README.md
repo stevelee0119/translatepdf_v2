@@ -29,7 +29,7 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 
 # 핵심 패키지 설치
-pip install PySide6 pypdfium2 pdfplumber python-docx python-hwpx
+pip install PySide6 pypdfium2 pdfplumber python-docx "python-hwpx>=7,<8"
 pip install paddlepaddle paddleocr[doc-parser]
 pip install transformers torch sentencepiece huggingface-hub
 ```

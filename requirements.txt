@@ -10,7 +10,7 @@ sacremoses>=0.1.1
 
 # 문서 생성
 python-docx>=1.1.0
-python-hwpx>=0.3.0
+python-hwpx>=7.0.0,<8
 
 # 웹 서버
 flask>=3.0.0
