@@ -1,0 +1,89 @@
+name: Windows installer
+
+# 태그(v*)를 올리면 설치 파일을 만들어 GitHub 릴리스에 첨부한다.
+# PR에서는 빌드와 자가 점검만 하고 설치 파일을 아티팩트로 남긴다.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "**.py"
+      - "requirements-desktop.txt"
+      - "build.spec"
+      - "installer/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: "1"
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+        cache: pip
+        cache-dependency-path: requirements-desktop.txt
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install torch --index-url https://download.pytorch.org/whl/cpu
+        pip install -r requirements-desktop.txt pyinstaller pytest
+
+    - name: Run tests
+      run: python -m pytest tests
+
+    - name: Build application
+      run: pyinstaller build.spec --noconfirm
+
+    - name: Self-test the built application
+      shell: pwsh
+      run: |
+        $exe = (Get-ChildItem dist -Recurse -Filter *.exe | Where-Object { $_.Directory.Parent.Name -eq 'dist' } | Select-Object -First 1).FullName
+        $out = Join-Path $env:RUNNER_TEMP selftest
+        $p = Start-Process -FilePath $exe -ArgumentList '--selftest', (Resolve-Path tests/fixtures/sample.pdf), $out, '--ocr' -Wait -PassThru
+        if (Test-Path "$out/selftest.json") { Get-Content "$out/selftest.json" -Encoding utf8 }
+        if ($p.ExitCode -ne 0) {
+          Get-Content "$env:APPDATA/translatepdf_v2/app.log" -Encoding utf8 -Tail 150 -ErrorAction SilentlyContinue
+          throw "self-test failed (exit $($p.ExitCode))"
+        }
+
+    - name: Build installer
+      shell: pwsh
+      run: |
+        $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "0.0.0-dev" }
+        $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+        if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+        $korean = "${env:ProgramFiles(x86)}\Inno Setup 6\Languages\Korean.isl"
+        if (-not (Test-Path $korean)) {
+          Invoke-WebRequest "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Korean.isl" -OutFile $korean
+        }
+        "{0:N0} MB to pack" -f ((Get-ChildItem dist -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+        & $iscc "/DMyAppVersion=$version" installer\setup.iss
+        if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+        Get-ChildItem release | Format-Table Name, @{n='MB';e={[int]($_.Length/1MB)}}
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: windows-installer
+        path: release/*
+        compression-level: 0
+        retention-days: 14
+
+    - name: Publish release
+      if: github.ref_type == 'tag'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem release -File).FullName --title "PDF 변환·번역기 $env:GITHUB_REF_NAME" --generate-notes
