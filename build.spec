@@ -31,6 +31,7 @@ a = Analysis(
         'transformers',
         'transformers.models.marian',
         'sentencepiece',
+        'ctranslate2',
         'sacremoses',
         # 문서 생성
         'docx',

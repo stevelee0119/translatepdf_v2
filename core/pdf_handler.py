@@ -61,7 +61,7 @@ def render_thumbnail(
     img = render_page_to_image(pdf_doc, page_index, dpi=72)
     ratio = max_width / img.width
     new_size = (max_width, int(img.height * ratio))
-    return img.resize(new_size, Image.LANCZOS)
+    return img.resize(new_size, Image.Resampling.LANCZOS)
 
 
 def extract_text_elements_from_page(
@@ -278,9 +278,10 @@ class PDFHandler:
         start: int = 0,
         end: Optional[int] = None,
         dpi: int = 200,
-    ) -> Generator[tuple[int, bool, Image.Image], None, None]:
+    ) -> Generator[tuple[int, bool, Optional[Image.Image]], None, None]:
         """
         페이지별로 (page_index, has_text, pil_image) 를 yield.
+        텍스트 레이어가 있는 페이지는 pil_image 가 None 이다.
         end 는 포함(inclusive). None 이면 마지막 페이지까지.
         """
         if end is None:
@@ -289,5 +290,10 @@ class PDFHandler:
 
         for idx in range(start, end + 1):
             text_ok = self.page_has_text_layer(idx)
-            img = self.render_page(idx, dpi=dpi)
-            yield idx, text_ok, img
+            # 텍스트 레이어가 있으면 OCR용 이미지가 필요 없다 (200 DPI 한 장 ≈ 11MB).
+            img = None if text_ok else self.render_page(idx, dpi=dpi)
+            try:
+                yield idx, text_ok, img
+            finally:
+                # pdfplumber가 페이지마다 쌓아 두는 글자·도형 캐시를 비운다.
+                self._plumber_pdf.pages[idx].close()

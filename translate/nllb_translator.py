@@ -10,12 +10,14 @@ import logging
 import re
 
 from translate.base_translator import BaseTranslator
+from utils.memory import require_memory
 
 logger = logging.getLogger(__name__)
 
 MODEL_NAME = "facebook/nllb-200-distilled-600M"
 SRC_LANG = "eng_Latn"
 TGT_LANG = "kor_Hang"
+REQUIRED_MEMORY_MB = 3500  # 실측 최대 약 3.1GB
 MAX_TOKENS = 80
 MAX_OUTPUT_LENGTH = 200
 GC_EVERY_N_CHUNKS = 20
@@ -43,6 +45,10 @@ class NLLBTranslator(BaseTranslator):
             return
 
         gc.collect()
+        require_memory(
+            REQUIRED_MEMORY_MB,
+            "정확한 번역(NLLB-200)은 약 3.5GB가 필요합니다. '빠른 번역'을 선택하세요.",
+        )
 
         try:
             from transformers import AutoModelForSeq2SeqLM, AutoTokenizer  # type: ignore

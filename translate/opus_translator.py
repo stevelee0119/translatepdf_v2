@@ -1,6 +1,7 @@
 """
 translate/opus_translator.py
 Helsinki-NLP/opus-mt-tc-big-en-ko 모델을 사용한 로컬 NMT 번역기.
+CTranslate2 int8로 실행해 메모리 사용을 줄인다.
 완전 오프라인(초기 다운로드 후), CPU 동작.
 """
 from __future__ import annotations
@@ -10,11 +11,13 @@ import logging
 import re
 
 from translate.base_translator import BaseTranslator
+from translate.opus_model import ensure_model
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME = "Helsinki-NLP/opus-mt-tc-big-en-ko"
+EOS_TOKEN = "</s>"
 MAX_TOKENS = 80
+MAX_INPUT_TOKENS = 500
 MAX_OUTPUT_LENGTH = 200
 GC_EVERY_N_CHUNKS = 20
 
@@ -24,7 +27,8 @@ class OpusMtTranslator(BaseTranslator):
 
     def __init__(self, num_beams: int = 1) -> None:
         self._num_beams = 1
-        self._tokenizer = None
+        self._source_spm = None
+        self._target_spm = None
         self._model = None
         self._chunk_counter = 0
 
@@ -34,7 +38,7 @@ class OpusMtTranslator(BaseTranslator):
 
     @property
     def model_size_mb(self) -> int:
-        return 380
+        return 210
 
     def load_model(self) -> None:
         if self._model is not None:
@@ -43,28 +47,27 @@ class OpusMtTranslator(BaseTranslator):
         gc.collect()
 
         try:
-            from transformers import MarianMTModel, MarianTokenizer  # type: ignore
+            import ctranslate2  # type: ignore
+            import sentencepiece  # type: ignore
         except ImportError as exc:
             raise ImportError(
-                "transformers 패키지가 필요합니다. 'pip install transformers torch sentencepiece' 실행."
+                "번역 패키지가 필요합니다. 'pip install ctranslate2 sentencepiece' 실행."
             ) from exc
 
-        logger.info(f"번역 모델 로딩: {MODEL_NAME}")
-        self._tokenizer = MarianTokenizer.from_pretrained(MODEL_NAME)
-        self._model = MarianMTModel.from_pretrained(MODEL_NAME)
-        self._model.eval()
+        model_dir = ensure_model()
+        logger.info(f"번역 모델 로딩: {model_dir}")
+        self._source_spm = sentencepiece.SentencePieceProcessor(str(model_dir / "source.spm"))
+        self._target_spm = sentencepiece.SentencePieceProcessor(str(model_dir / "target.spm"))
+        self._model = ctranslate2.Translator(
+            str(model_dir), device="cpu", compute_type="int8", inter_threads=1
+        )
         logger.info("번역 모델 로딩 완료.")
 
     def unload_model(self) -> None:
         self._model = None
-        self._tokenizer = None
+        self._source_spm = None
+        self._target_spm = None
         gc.collect()
-        try:
-            import torch  # type: ignore
-            if hasattr(torch, "cuda"):
-                torch.cuda.empty_cache()
-        except Exception:
-            pass
 
     def translate(self, text: str) -> str:
         if not text.strip():
@@ -91,23 +94,16 @@ class OpusMtTranslator(BaseTranslator):
         return " ".join(translated_chunks)
 
     def _translate_chunk(self, chunk: str) -> str:
-        import torch  # type: ignore
-        inputs = self._tokenizer(
-            chunk,
-            return_tensors="pt",
-            padding=True,
-            truncation=True,
-            max_length=MAX_OUTPUT_LENGTH,
+        # 이 모델은 영어·한국어 어휘가 분리되어 있고 배포된 vocab에는 한국어만 있다.
+        # 영어 조각은 같은 번호의 한국어 조각 이름으로 바꿔 넘겨야 올바르게 번역된다.
+        ids = self._source_spm.encode(chunk)[:MAX_INPUT_TOKENS]
+        tokens = [self._target_spm.id_to_piece(i) for i in ids] + [EOS_TOKEN]
+        results = self._model.translate_batch(
+            [tokens],
+            beam_size=self._num_beams,
+            max_decoding_length=MAX_OUTPUT_LENGTH,
         )
-        with torch.no_grad():
-            translated_tokens = self._model.generate(
-                **inputs,
-                max_new_tokens=MAX_OUTPUT_LENGTH,
-                num_beams=self._num_beams,
-            )
-        result = self._tokenizer.batch_decode(translated_tokens, skip_special_tokens=True)
-        del inputs, translated_tokens
-        return result[0] if result else chunk
+        return self._target_spm.decode(results[0].hypotheses[0]) or chunk
 
     def translate_batch(self, texts: list[str]) -> list[str]:
         self.load_model()
