@@ -161,7 +161,7 @@ class MainWindow(QMainWindow):
         app_name.setStyleSheet(
             f"font-size: 20px; font-weight: bold; color: {P['text_primary']}; background: transparent;"
         )
-        sub = QLabel("영문 PDF → 편집 가능한 한국어 문서 (hwpx·docx)")
+        sub = QLabel("영문 PDF → 한국어 문서 (hwpx·docx·pdf)")
         sub.setStyleSheet(
             f"font-size: 11px; color: {P['text_secondary']}; background: transparent;"
         )

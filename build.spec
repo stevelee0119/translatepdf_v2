@@ -13,7 +13,7 @@ datas, binaries, hiddenimports = [], [], []
 for package in (
     "paddlex", "paddleocr", "paddle",
     "transformers", "tokenizers", "kernels", "ctranslate2", "sentencepiece", "sacremoses",
-    "hwpx", "docx", "pdfplumber", "pdfminer", "pypdfium2", "pypdfium2_raw",
+    "hwpx", "docx", "reportlab", "pdfplumber", "pdfminer", "pypdfium2", "pypdfium2_raw",
 ):
     pkg_datas, pkg_binaries, pkg_hidden = collect_all(package)
     datas += pkg_datas
@@ -35,7 +35,7 @@ a = Analysis(
     hiddenimports=hiddenimports + ['selftest'],
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=['installer/rthook_site_packages.py'],
+    runtime_hooks=[],
     excludes=['tkinter', 'jupyter', 'IPython'],
     noarchive=False,
 )

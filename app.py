@@ -118,6 +118,7 @@ def start_process():
         translation_mode=data.get("translation_mode", "korean_only"),
         output_hwpx=data.get("output_hwpx", False),
         output_docx=data.get("output_docx", True),
+        output_pdf=data.get("output_pdf", False),
     )
 
     task_id = start_processing(options)

@@ -47,22 +47,34 @@ def _convert(pdf_path: Path, out_dir: Path, ocr_dpi: int = 200) -> dict:
     from core.processor import ProcessOptions, ProcessWorker
 
     results = []
-    worker = ProcessWorker(ProcessOptions(pdf_path=pdf_path, output_dir=out_dir, ocr_dpi=ocr_dpi))
+    worker = ProcessWorker(ProcessOptions(
+        pdf_path=pdf_path, output_dir=out_dir, ocr_dpi=ocr_dpi, output_pdf=True,
+    ))
     worker.finished_result.connect(results.append)
     worker.run()
 
     result = results[0]
     if not result.success:
         raise RuntimeError(result.error_message)
-    if result.failed_pages or len(result.output_files) != 4:
+    if result.failed_pages or len(result.output_files) != 6 or result.warnings:
         raise RuntimeError(f"실패 페이지 {result.failed_pages}, 경고 {result.warnings}")
 
     translated = next(f for f in result.output_files if f.name.endswith("_번역.docx"))
     text = "\n".join(p.text for p in Document(str(translated)).paragraphs)
     if not HANGUL.search(text):
         raise RuntimeError(f"번역본에 한국어가 없습니다: {text[:200]!r}")
+    pdf_text = _pdf_text(next(f for f in result.output_files if f.name.endswith("_번역.pdf")))
+    if not HANGUL.search(pdf_text):
+        raise RuntimeError(f"번역 PDF에 한국어가 없습니다: {pdf_text[:200]!r}")
     return {"files": [f.name for f in result.output_files], "translated": text[:300],
             "warnings": result.warnings}
+
+
+def _pdf_text(path: Path) -> str:
+    import pdfplumber  # type: ignore
+
+    with pdfplumber.open(str(path)) as pdf:
+        return "\n".join(page.extract_text() or "" for page in pdf.pages)
 
 
 def _make_scanned_pdf(pdf_path: Path, scan_path: Path) -> Path:

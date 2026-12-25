@@ -1,6 +1,6 @@
 # PDF 변환·번역기 (translatepdf_v2)
 
-영문 PDF(교범·학술논문 등)를 편집 가능한 **hwpx / docx**로 변환하고  
+영문 PDF(교범·학술논문 등)를 편집 가능한 **hwpx / docx** 또는 **pdf**로 변환하고  
 한국어 번역본까지 자동 생성하는 **Windows 전용 데스크톱 앱**입니다.
 
 ---
@@ -26,7 +26,7 @@ Python 설치가 필요 없습니다. 번역 모델은 첫 변환 때 한 번 �
 | 로컬 번역 | Helsinki-NLP opus-mt-tc-big-en-ko 또는 NLLB-200 (모델을 내려받은 뒤에는 인터넷 불필요) |
 | 영한 병기 | 맞쪽 페이지: 왼쪽 영어, 오른쪽 한국어 |
 | 전문 용어집 | 군사·학술 용어를 등록해 일관된 번역 확보 |
-| 출력 형식 | hwpx (한/글) + docx (Word) 동시 생성 |
+| 출력 형식 | hwpx (한/글), docx (Word), pdf (보기·인쇄용) 중 선택 |
 
 ---
 
@@ -76,7 +76,7 @@ translatepdf_v2/
 ├── core/                # PDF 처리 + 파이프라인
 ├── ocr/                 # PaddleOCR 연동
 ├── translate/           # 번역 엔진 + 용어집
-├── export/              # docx/hwpx 생성기
+├── export/              # docx/hwpx/pdf 생성기
 ├── ui/                  # PySide6 GUI (4단계 플로우)
 ├── utils/               # 설정·모델 관리
 ├── build.spec           # PyInstaller 빌드
@@ -121,6 +121,7 @@ iscc installer\setup.iss
 - **번역**: Helsinki-NLP opus-mt-tc-big-en-ko (CTranslate2 실행) / NLLB-200 (transformers 실행)
 - **docx**: python-docx (MIT)
 - **hwpx**: python-hwpx (Apache 2.0)
+- **pdf**: reportlab (BSD)
 
 > **개인정보**: 모든 처리는 로컬에서 수행됩니다. 외부 전송 없음.
 
@@ -134,6 +135,8 @@ iscc installer\setup.iss
 | R2 | 무료 번역 전문용어 정확도 | 용어집 기능으로 보완 |
 | R3 | 복잡한 표 100% 복원 불가 | 검수 권장 항목으로 안내 |
 | R4 | OCR/번역 모델 용량·속도 | 첫 실행 후 로컬 캐시, GPU 가속 옵션 |
+| R5 | pdf는 원본 배치를 재현하지 않음 (글·표·그림을 순서대로 배치) | 편집이 필요하면 hwpx/docx 사용 |
+| R6 | 한글 글꼴 파일이 없는 서버에서는 pdf에 글꼴이 내장되지 않음 | Windows는 맑은 고딕을 내장. 서버에는 나눔고딕 설치 |
 
 ---
 

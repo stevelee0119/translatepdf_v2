@@ -397,7 +397,7 @@ select:focus, input[type="number"]:focus {
   <div class="header-icon">🗂</div>
   <div class="header-titles">
     <h1>PDF 변환·번역기</h1>
-    <div class="subtitle">영문 PDF → 편집 가능한 한국어 문서 (hwpx·docx)</div>
+    <div class="subtitle">영문 PDF → 한국어 문서 (hwpx·docx·pdf)</div>
   </div>
   <div class="header-badge">🌐 웹 버전</div>
 </header>
@@ -467,6 +467,9 @@ select:focus, input[type="number"]:focus {
         <label class="checkbox-label">
           <input type="checkbox" id="optHwpx"> hwpx (한/글 호환)
         </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="optPdf"> pdf (보기·인쇄용)
+        </label>
       </div>
       <div class="hint">✦ 이미지가 많은 문서는 docx를 권장합니다.</div>
 
@@ -489,7 +492,7 @@ select:focus, input[type="number"]:focus {
       <div class="section-title">⚡ 번역 품질 / 속도</div>
       <div class="option-row">
         <label class="radio-label">
-          <input type="radio" name="quality" value="fast" checked> 빠른 번역 (opus-mt, ~320MB)
+          <input type="radio" name="quality" value="fast" checked> 빠른 번역 (opus-mt, ~210MB)
         </label>
         <label class="radio-label">
           <input type="radio" name="quality" value="accurate"> 정확한 번역 (NLLB-200, ~1.2GB)
@@ -723,6 +726,7 @@ select:focus, input[type="number"]:focus {
       page_end: parseInt($('#pageEnd').value),
       output_docx: $('#optDocx').checked,
       output_hwpx: $('#optHwpx').checked,
+      output_pdf: $('#optPdf').checked,
       engine: engine,
       quality: quality,
       dpi_level: dpiLevel,
