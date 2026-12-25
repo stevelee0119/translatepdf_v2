@@ -19,7 +19,8 @@ DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 OutputDir=..\release
-OutputBaseFilename=PDF변환번역기_v{#MyAppVersion}_setup
+; GitHub 릴리스는 첨부 파일 이름의 한글을 지우므로 영문 이름을 쓴다.
+OutputBaseFilename=translatepdf_v{#MyAppVersion}_setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
