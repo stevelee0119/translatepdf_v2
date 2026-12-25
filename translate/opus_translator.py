@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import gc
 import logging
+import os
 import re
 
-from translate.base_translator import BaseTranslator
+from translate.base_translator import BaseTranslator, needs_translation
 from translate.opus_model import ensure_model
 
 logger = logging.getLogger(__name__)
@@ -18,6 +19,8 @@ logger = logging.getLogger(__name__)
 EOS_TOKEN = "</s>"
 MAX_TOKENS = 80
 MAX_INPUT_TOKENS = 500
+DEFAULT_BEAM_SIZE = 4
+UNKNOWN_MARK = "⁇"
 MAX_OUTPUT_LENGTH = 200
 GC_EVERY_N_CHUNKS = 20
 
@@ -25,8 +28,10 @@ GC_EVERY_N_CHUNKS = 20
 class OpusMtTranslator(BaseTranslator):
     """Helsinki-NLP opus-mt-tc-big-en-ko 기반 로컬 번역기."""
 
-    def __init__(self, num_beams: int = 1) -> None:
-        self._num_beams = 1
+    def __init__(self, num_beams: int = DEFAULT_BEAM_SIZE) -> None:
+        # 탐색 폭 1에서는 짧은 문장에서 같은 말을 반복하는 오역이 나온다.
+        # 느린 서버에서는 환경변수 OPUS_BEAM_SIZE=1로 속도를 우선할 수 있다.
+        self._num_beams = int(os.environ.get("OPUS_BEAM_SIZE", num_beams))
         self._source_spm = None
         self._target_spm = None
         self._model = None
@@ -70,7 +75,7 @@ class OpusMtTranslator(BaseTranslator):
         gc.collect()
 
     def translate(self, text: str) -> str:
-        if not text.strip():
+        if not needs_translation(text):
             return text
         self.load_model()
 
@@ -97,13 +102,21 @@ class OpusMtTranslator(BaseTranslator):
         # 이 모델은 영어·한국어 어휘가 분리되어 있고 배포된 vocab에는 한국어만 있다.
         # 영어 조각은 같은 번호의 한국어 조각 이름으로 바꿔 넘겨야 올바르게 번역된다.
         ids = self._source_spm.encode(chunk)[:MAX_INPUT_TOKENS]
+        pieces = self._source_spm.encode(chunk, out_type=str)
+        unk_id = self._source_spm.unk_id()
+        unknown = [piece.replace("▁", "") for piece, i in zip(pieces, ids) if i == unk_id]
         tokens = [self._target_spm.id_to_piece(i) for i in ids] + [EOS_TOKEN]
         results = self._model.translate_batch(
             [tokens],
             beam_size=self._num_beams,
             max_decoding_length=MAX_OUTPUT_LENGTH,
         )
-        return self._target_spm.decode(results[0].hypotheses[0]) or chunk
+        output = self._target_spm.decode(results[0].hypotheses[0]) or chunk
+        # 모델이 모르는 글자는 '⁇'로 나온다. 개수가 맞으면 원래 글자로 되돌린다.
+        if unknown and output.count(UNKNOWN_MARK) == len(unknown):
+            for original in unknown:
+                output = output.replace(UNKNOWN_MARK, original, 1)
+        return output
 
     def translate_batch(self, texts: list[str]) -> list[str]:
         self.load_model()
