@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PDF 변환·번역기 — 육군종합행정학교 AI 동아리</title>
+<title>PDF 변환·번역기</title>
 <style>
 :root {
   --bg-base: #0F1117;
@@ -55,23 +55,6 @@ body {
 .header-titles .subtitle {
   font-size: 11px;
   color: var(--text-secondary);
-}
-
-.header-org {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--bg-card);
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  padding: 6px 14px;
-}
-.header-org .org-icon { font-size: 20px; }
-.header-org .org-text {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent-hover);
-  white-space: nowrap;
 }
 
 .header-badge {
@@ -393,11 +376,6 @@ select:focus, input[type="number"]:focus {
   border-top: 1px solid var(--border);
   margin-top: 40px;
 }
-.footer .org-name {
-  color: var(--accent);
-  font-weight: 600;
-  font-size: 12px;
-}
 
 /* ── 반응형 ── */
 @media (max-width: 640px) {
@@ -420,10 +398,6 @@ select:focus, input[type="number"]:focus {
   <div class="header-titles">
     <h1>PDF 변환·번역기</h1>
     <div class="subtitle">영문 PDF → 편집 가능한 한국어 문서 (hwpx·docx)</div>
-  </div>
-  <div class="header-org">
-    <span class="org-icon">🎖</span>
-    <span class="org-text">육군종합행정학교 AI 동아리</span>
   </div>
   <div class="header-badge">🌐 웹 버전</div>
 </header>
@@ -611,8 +585,7 @@ select:focus, input[type="number"]:focus {
 
 <!-- ═══ 푸터 ═══ -->
 <footer class="footer">
-  <div class="org-name">육군종합행정학교 AI 동아리</div>
-  <div style="margin-top:4px">PDF 변환·번역기 v1.0 — 영문 교범을 한국어 문서로 변환하는 AI 도구</div>
+  <div>PDF 변환·번역기 v1.0 — 영문 교범을 한국어 문서로 변환하는 AI 도구</div>
 </footer>
 
 <script>
